@@ -35,24 +35,23 @@ Maintainability is preferred over premature optimization.
 
 ---
 
-# Technology Stack
+# Technology Stack & Developer Tooling
 
-Current technology choices:
+The authoritative system technology stack and runtime architecture are documented in [Architecture.md](Architecture.md#technology-stack--runtime-platform) and the accompanying Architecture Decision Records ([ADRs](adr/README.md)).
 
-Backend
-- .NET 10
-- ASP.NET Core
-- C#
-- Entity Framework Core
-- SQLite
-- SignalR (real-time: streaming, events, progress) — see ADR-010
+### Developer Environment Prerequisites
+To develop, build, and test AI Agent Hub locally, contributors require:
 
-Frontend
-- React
-- TypeScript
-- Vite
+- **.NET SDK**: .NET 10.0 or higher.
+- **Node.js & npm**: Node.js 18.x or higher, npm 9.x or higher (used for frontend asset compilation, Vitest test execution, and development server).
+- **Git**: 2.30+ for source control and workspace repositories.
+- **Supported AI Provider CLIs**: One or more provider CLIs on system `PATH` (e.g. `agy`, `codex`, `claude`, `opencode`, `copilot`).
 
-Technology decisions are documented separately through ADRs.
+### Development & Test Tooling
+- **Backend Testing**: xUnit with FluentAssertions / strict AAA assertions.
+- **Frontend Testing**: Vitest with `@vitest/coverage-v8` and `jsdom`.
+- **E2E & UI Testing**: Playwright integration harness.
+- **Static Analysis & Quality Gates**: Roslyn analyzers and SonarQube quality gates.
 
 ---
 
