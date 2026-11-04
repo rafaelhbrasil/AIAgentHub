@@ -8,11 +8,11 @@
 
 # Purpose
 
-This document describes the high-level architecture of AI Agent Hub.
+This document describes the high-level architecture and core technology stack of AI Agent Hub.
 
-It explains how the major components interact and establishes the architectural principles that guide future development.
+It explains how the major components interact, details the foundational technologies and platforms chosen to realize them, and establishes the architectural principles that guide development.
 
-Implementation details such as frameworks, libraries and coding standards are documented separately in **DevelopmentStandards.md**.
+Developer-specific engineering practices, coding standards, naming conventions, and quality gates are documented separately in [DevelopmentStandards.md](DevelopmentStandards.md).
 
 ---
 
@@ -61,6 +61,42 @@ Remote Stations act as lightweight clients.
 | Infrastructure | Providers | Storage | Background    |
 +------------------------------------------------------+
 ```
+
+---
+
+# Technology Stack & Runtime Platform
+
+AI Agent Hub combines a high-performance, cross-platform .NET backend with a responsive, modern single-page frontend.
+
+```
++---------------------------------------------------------------------------------+
+|                                Technology Stack                                 |
++---------------------------------------------------------------------------------+
+| Frontend       | React 18+ (SPA), TypeScript, Vite (bundler & HMR), Vitest      |
+| Backend / API  | ASP.NET Core (.NET 10), C#, SignalR (real-time events/streaming)|
+| Persistence    | SQLite via Entity Framework Core (code-first auto-migrations)  |
+| CLI Engines    | Cross-platform process execution (Windows, Linux, macOS, WSL)  |
+| Packaging      | Single self-contained executable with embedded static web root |
++---------------------------------------------------------------------------------+
+```
+
+### Frontend Architecture
+- **Framework**: React (Single Page Application).
+- **Language**: TypeScript with strict type checking.
+- **Build & Dev Tooling**: Vite with Hot Module Reloading (HMR) and reverse-proxying (`/api`, `/hubs`) to the ASP.NET Core backend.
+- **Client-Side Testing**: Vitest with `@vitest/coverage-v8` and `jsdom` testing environment.
+- **UI Architecture**: Glassmorphic theme system with desktop studio view, responsive mobile interface, markdown streaming renderer, and syntax-highlighted side-by-side/unified diff viewers.
+
+### Backend Architecture
+- **Framework & Runtime**: ASP.NET Core on .NET 10.
+- **Language**: C# with nullable reference types and modern language idioms.
+- **Real-Time Communication**: SignalR hubs (`/hubs/events`, `/hubs/logs`) for streaming prompt turn output, heartbeat keepalives, and workflow notifications (see [ADR-010](adr/ADR-010-SignalRRealtimeArchitecture.md)).
+- **Persistence & Storage**: SQLite database managed via Entity Framework Core, with version-prefixed migrations and zero-downtime startup schema upgrades (see [ADR-009](adr/ADR-009-PersistenceStrategy.md)).
+- **Process Orchestration**: Pluggable headless and headed CLI executors (`IProcessExecutor`, `HeadlessProcessExecutor`, `HeadedProcessExecutor`) supporting Windows, Linux, and macOS.
+
+### Packaging & Distribution
+- **Distribution Model**: Self-contained, single-executable deployment where production frontend assets (`tsc && vite build`) are served directly from `wwwroot` (see [ADR-005](adr/ADR-005-SingleExecutableArchitecture.md)).
+- **Zero Client Dependencies**: Client machines (Remote Stations) access the full platform through any modern browser without installing local CLIs, runtimes, or dependencies (see [ADR-003](adr/ADR-003-WebUiAsPrimaryClient.md)).
 
 ---
 
@@ -709,13 +745,11 @@ without redesigning the application core.
 
 This document intentionally avoids describing:
 
-- implementation details
-- frameworks
-- libraries
-- coding standards
-- testing strategy
+- developer-specific coding conventions and naming guidelines
+- day-to-day code style and formatting rules
+- testing workflows and test coverage execution procedures
 
-These topics belong to:
+These engineering guidelines belong to:
 
-- DevelopmentStandards.md
-- ADRs
+- [DevelopmentStandards.md](DevelopmentStandards.md)
+- [ADRs](adr/README.md)
