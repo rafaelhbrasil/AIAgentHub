@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { ChatMessageList } from '../src/components/workspaces/ChatMessageList';
 import { MessageDto, ConversationStatus } from '../src/types/conversation';
@@ -87,5 +90,30 @@ describe('ChatMessageList', () => {
     expect(html).toContain('streaming-active');
     expect(html).toContain('Here is the actual streamed code response');
     expect(html).not.toContain('Still thinking');
+  });
+
+  it('scrolls to bottom via useEffect and timer in interactive client mode', async () => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ChatMessageList
+          messages={sampleMessages}
+          providerId="gemini"
+          isStreaming={false}
+        />
+      );
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60));
+    });
+
+    expect(container.querySelector('#messageList')).not.toBeNull();
+    act(() => root.unmount());
+    container.remove();
   });
 });

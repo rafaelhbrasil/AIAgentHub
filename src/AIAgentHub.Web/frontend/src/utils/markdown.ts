@@ -267,21 +267,18 @@ const CODE_SIGNATURES: CodeSignature[] = [
   },
 ];
 
-function detectCodeLanguage(blockText: string, lines: string[]): string | null {
-  // If the block contains unified diff headers, do not misclassify as raw code
-  if (
-    lines.some(
-      (l) =>
-        l.startsWith('diff --git ') ||
-        l.startsWith('Index: ') ||
-        l.startsWith('--- ') ||
-        l.startsWith('+++ ') ||
-        l.startsWith('@@ ')
-    )
-  ) {
-    return null;
-  }
+function hasDiffHeaders(lines: string[]): boolean {
+  return lines.some(
+    (l) =>
+      l.startsWith('diff --git ') ||
+      l.startsWith('Index: ') ||
+      l.startsWith('--- ') ||
+      l.startsWith('+++ ') ||
+      l.startsWith('@@ ')
+  );
+}
 
+function matchesCodeSignature(blockText: string, lineCount: number): string | null {
   for (const sig of CODE_SIGNATURES) {
     let matchCount = 0;
     for (const pat of sig.patterns) {
@@ -289,36 +286,317 @@ function detectCodeLanguage(blockText: string, lines: string[]): string | null {
         matchCount++;
       }
     }
-    if (matchCount >= 1 && (lines.length >= 3 || sig.lang === 'json')) {
+    if (matchCount >= 1 && (lineCount >= 3 || sig.lang === 'json')) {
       return sig.lang;
     }
   }
+  return null;
+}
 
-  if (
+function isJsxOrPrototype(blockText: string): boolean {
+  return (
     blockText.includes('className:') ||
     blockText.includes('createElement') ||
     blockText.includes('jsx(') ||
     blockText.includes('jsxs(') ||
     blockText.includes('.prototype.')
-  ) {
+  );
+}
+
+function isGenericCodeBlock(blockText: string, lines: string[]): boolean {
+  if (lines.length < 4) return false;
+  const codeChars = (blockText.match(/[{}();=><[\]]/g) || []).length;
+  const totalChars = blockText.replace(/\s+/g, '').length;
+  if (totalChars > 30 && codeChars / totalChars > 0.12) {
+    const codeLikeLines = lines.filter((l) => {
+      const t = l.trim();
+      return t.endsWith(';') || t.endsWith('{') || t.endsWith('}') || t.startsWith('//') || t.startsWith('/*');
+    }).length;
+    return codeLikeLines / lines.length >= 0.5;
+  }
+  return false;
+}
+
+function detectCodeLanguage(blockText: string, lines: string[]): string | null {
+  if (hasDiffHeaders(lines)) {
+    return null;
+  }
+
+  const matchedLang = matchesCodeSignature(blockText, lines.length);
+  if (matchedLang) {
+    return matchedLang;
+  }
+
+  if (isJsxOrPrototype(blockText)) {
     return 'javascript';
   }
 
-  if (lines.length >= 4) {
-    const codeChars = (blockText.match(/[{}();=><[\]]/g) || []).length;
-    const totalChars = blockText.replace(/\s+/g, '').length;
-    if (totalChars > 30 && codeChars / totalChars > 0.12) {
-      const codeLikeLines = lines.filter((l) => {
-        const t = l.trim();
-        return t.endsWith(';') || t.endsWith('{') || t.endsWith('}') || t.startsWith('//') || t.startsWith('/*');
-      }).length;
-      if (codeLikeLines / lines.length >= 0.5) {
-        return 'code';
+  if (isGenericCodeBlock(blockText, lines)) {
+    return 'code';
+  }
+
+  return null;
+}
+
+function isOversizedCodeLine(line: string): boolean {
+  return (
+    line.length > 400 &&
+    (line.includes('{') ||
+      line.includes('function') ||
+      line.includes('var ') ||
+      line.includes('const ') ||
+      line.includes('jsx('))
+  );
+}
+
+function isToolCallHeaderAboveDiff(lines: string[], i: number): boolean {
+  const trimmed = lines[i].trim();
+  if (
+    !trimmed.startsWith('← ') &&
+    !trimmed.startsWith('→ ') &&
+    !trimmed.startsWith('Edit ') &&
+    !trimmed.startsWith('Read ')
+  ) {
+    return false;
+  }
+  if (i + 1 >= lines.length) return false;
+  const nextTrim = lines[i + 1].trim();
+  return (
+    nextTrim.startsWith('Index: ') ||
+    nextTrim.startsWith('diff --git ') ||
+    nextTrim.startsWith('--- ') ||
+    nextTrim.startsWith('@@ ')
+  );
+}
+
+function isDiffStart(trimmed: string, lines: string[], i: number): boolean {
+  if (
+    trimmed.startsWith('diff --git ') ||
+    trimmed.startsWith('Index: ') ||
+    trimmed.startsWith('@@ ')
+  ) {
+    return true;
+  }
+  if (trimmed.startsWith('--- ') && i + 1 < lines.length) {
+    const nextTrim = lines[i + 1].trim();
+    return nextTrim.startsWith('+++ ') || nextTrim.startsWith('--- ');
+  }
+  return false;
+}
+
+function isHunkTerminalOrHeading(curTrim: string): boolean {
+  return (
+    curTrim.startsWith('$ ') ||
+    curTrim.startsWith('> ') ||
+    /^PS [A-Z]:\\/i.test(curTrim) ||
+    curTrim.startsWith('# ') ||
+    curTrim.startsWith('## ') ||
+    curTrim.startsWith('### ') ||
+    curTrim.startsWith('← ') ||
+    curTrim.startsWith('→ ')
+  );
+}
+
+function isHunkExplanationLine(curTrim: string): boolean {
+  return (
+    /^(?:I have|Here is|The method|Note that|This change|All changes|Done!|Removed|Added|Updated)\b/i.test(curTrim) &&
+    !curTrim.includes(';') &&
+    !curTrim.includes('{') &&
+    !curTrim.includes('(')
+  );
+}
+
+function collectDiffBlock(lines: string[], startIndex: number): { blockLines: string[]; nextIndex: number } {
+  const diffLines: string[] = [];
+  let inHunk = false;
+  let consecutiveEmpty = 0;
+  let i = startIndex;
+
+  while (i < lines.length) {
+    const curLine = lines[i];
+    const curTrim = curLine.trim();
+
+    if (curTrim === '') {
+      consecutiveEmpty++;
+      if (consecutiveEmpty >= 2) {
+        break;
       }
+      diffLines.push(curLine);
+      i++;
+      continue;
+    }
+    consecutiveEmpty = 0;
+
+    if (curTrim.startsWith('@@ ')) {
+      inHunk = true;
+      diffLines.push(curLine);
+      i++;
+      continue;
+    }
+
+    if (isDiffLine(curLine)) {
+      diffLines.push(curLine);
+      i++;
+      continue;
+    }
+
+    if (inHunk) {
+      if (isHunkTerminalOrHeading(curTrim) || isHunkExplanationLine(curTrim)) {
+        break;
+      }
+      diffLines.push(curLine);
+      i++;
+      continue;
+    }
+
+    break;
+  }
+
+  return { blockLines: diffLines, nextIndex: i };
+}
+
+function isTerminalStart(trimmed: string): boolean {
+  return (
+    trimmed.startsWith('$ ') ||
+    trimmed.startsWith('> ') ||
+    /^PS [A-Z]:\\/i.test(trimmed) ||
+    /^[A-Z]:\\[^>]*>/i.test(trimmed) ||
+    trimmed.startsWith('On branch ') ||
+    trimmed.startsWith('Changes not staged for commit:') ||
+    trimmed.startsWith('Untracked files:')
+  );
+}
+
+function collectTerminalBlock(lines: string[], startIndex: number): { blockLines: string[]; nextIndex: number } {
+  const termLines: string[] = [];
+  let i = startIndex;
+  while (i < lines.length) {
+    const curLine = lines[i];
+    const curTrim = curLine.trim();
+
+    if (
+      (curTrim.startsWith('diff --git ') || curTrim.startsWith('--- a/')) &&
+      termLines.length > 0
+    ) {
+      break;
+    }
+    if (curTrim.startsWith('# ') || curTrim.startsWith('## ') || curTrim.startsWith('### ')) {
+      break;
+    }
+    if (curTrim.length === 0 && i + 1 < lines.length && lines[i + 1].trim().length === 0) {
+      break;
+    }
+
+    termLines.push(curLine);
+    i++;
+  }
+  return { blockLines: termLines, nextIndex: i };
+}
+
+function collectCandidateLines(lines: string[], startIndex: number): { candidateLines: string[]; nextIndex: number } {
+  const candidateLines: string[] = [];
+  let j = startIndex;
+  while (j < lines.length) {
+    const curLine = lines[j];
+    const curTrim = curLine.trim();
+
+    if (curTrim.length === 0) {
+      if (j + 1 < lines.length && lines[j + 1].trim().length === 0) {
+        break;
+      }
+      candidateLines.push(curLine);
+      j++;
+      continue;
+    }
+
+    if (curTrim.startsWith('# ') || curTrim.startsWith('## ') || curTrim.startsWith('### ')) {
+      break;
+    }
+
+    candidateLines.push(curLine);
+    j++;
+  }
+  return { candidateLines, nextIndex: j };
+}
+
+function tryProcessSpecialBlock(
+  lines: string[],
+  i: number,
+  trimmed: string
+): { blockLines: string[]; nextIndex: number } | null {
+  if (isDiffStart(trimmed, lines, i)) {
+    const { blockLines, nextIndex } = collectDiffBlock(lines, i);
+    const hasHeader = blockLines.some((l) => l.trim().startsWith('@@ ')) || isUnifiedDiffBlock(blockLines);
+    return {
+      blockLines: hasHeader ? ['```diff', ...blockLines, '```'] : blockLines,
+      nextIndex,
+    };
+  }
+
+  if (isTerminalStart(trimmed)) {
+    const { blockLines, nextIndex } = collectTerminalBlock(lines, i);
+    return {
+      blockLines: isTerminalBlock(blockLines) ? ['```bash', ...blockLines, '```'] : blockLines,
+      nextIndex,
+    };
+  }
+
+  if (trimmed.length > 0) {
+    const { candidateLines, nextIndex } = collectCandidateLines(lines, i);
+    const blockText = candidateLines.join('\n');
+    const detectedLang = detectCodeLanguage(
+      blockText,
+      candidateLines.filter((l) => l.trim().length > 0)
+    );
+
+    if (detectedLang) {
+      return {
+        blockLines: [`\`\`\`${detectedLang}`, ...candidateLines, '```'],
+        nextIndex,
+      };
     }
   }
 
   return null;
+}
+
+function processUnfencedPart(part: string): string {
+  if (!part.trim()) {
+    return part;
+  }
+
+  const lines = part.split(/\r?\n/);
+  const outputLines: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (isOversizedCodeLine(line)) {
+      outputLines.push('```javascript', line, '```');
+      i++;
+      continue;
+    }
+
+    if (isToolCallHeaderAboveDiff(lines, i)) {
+      outputLines.push(line);
+      i++;
+      continue;
+    }
+
+    const special = tryProcessSpecialBlock(lines, i, trimmed);
+    if (special) {
+      outputLines.push(...special.blockLines);
+      i = special.nextIndex;
+      continue;
+    }
+
+    outputLines.push(line);
+    i++;
+  }
+
+  return outputLines.join('\n');
 }
 
 /**
@@ -337,200 +615,7 @@ export function detectAndFenceUnfencedCodeBlocks(content: string): string {
       if (index % 2 === 1) {
         return part;
       }
-
-      if (!part.trim()) {
-        return part;
-      }
-
-      const lines = part.split(/\r?\n/);
-      const outputLines: string[] = [];
-      let i = 0;
-
-      while (i < lines.length) {
-        const line = lines[i];
-        const trimmed = line.trim();
-
-        // 1. Oversized single-line code / minified JS / JSON (> 400 chars)
-        if (line.length > 400 && (line.includes('{') || line.includes('function') || line.includes('var ') || line.includes('const ') || line.includes('jsx('))) {
-          outputLines.push('```javascript', line, '```');
-          i++;
-          continue;
-        }
-
-        // 2. Tool call output headers right above a diff (e.g. "← Edit Example.cs")
-        if (
-          (trimmed.startsWith('← ') || trimmed.startsWith('→ ') || trimmed.startsWith('Edit ') || trimmed.startsWith('Read ')) &&
-          i + 1 < lines.length &&
-          (lines[i + 1].trim().startsWith('Index: ') ||
-            lines[i + 1].trim().startsWith('diff --git ') ||
-            lines[i + 1].trim().startsWith('--- ') ||
-            lines[i + 1].trim().startsWith('@@ '))
-        ) {
-          outputLines.push(line);
-          i++;
-          continue;
-        }
-
-        // 3. Unified Git Diff Block
-        if (
-          trimmed.startsWith('diff --git ') ||
-          trimmed.startsWith('Index: ') ||
-          (trimmed.startsWith('--- ') && i + 1 < lines.length && (lines[i + 1].trim().startsWith('+++ ') || lines[i + 1].trim().startsWith('--- '))) ||
-          trimmed.startsWith('@@ ')
-        ) {
-          const diffLines: string[] = [];
-          let inHunk = false;
-          let consecutiveEmpty = 0;
-
-          while (i < lines.length) {
-            const curLine = lines[i];
-            const curTrim = curLine.trim();
-
-            if (curTrim === '') {
-              consecutiveEmpty++;
-              if (consecutiveEmpty >= 2) {
-                break;
-              }
-              diffLines.push(curLine);
-              i++;
-              continue;
-            }
-            consecutiveEmpty = 0;
-
-            if (curTrim.startsWith('@@ ')) {
-              inHunk = true;
-              diffLines.push(curLine);
-              i++;
-              continue;
-            }
-
-            if (isDiffLine(curLine)) {
-              diffLines.push(curLine);
-              i++;
-              continue;
-            }
-
-            if (inHunk) {
-              if (
-                curTrim.startsWith('$ ') ||
-                curTrim.startsWith('> ') ||
-                /^PS [A-Z]:\\/i.test(curTrim) ||
-                curTrim.startsWith('# ') ||
-                curTrim.startsWith('## ') ||
-                curTrim.startsWith('### ') ||
-                curTrim.startsWith('← ') ||
-                curTrim.startsWith('→ ')
-              ) {
-                break;
-              }
-
-              if (
-                /^(?:I have|Here is|The method|Note that|This change|All changes|Done!|Removed|Added|Updated)\b/i.test(curTrim) &&
-                !curTrim.includes(';') &&
-                !curTrim.includes('{') &&
-                !curTrim.includes('(')
-              ) {
-                break;
-              }
-
-              diffLines.push(curLine);
-              i++;
-              continue;
-            }
-
-            break;
-          }
-
-          if (diffLines.some((l) => l.trim().startsWith('@@ ')) || isUnifiedDiffBlock(diffLines)) {
-            outputLines.push('```diff', ...diffLines, '```');
-          } else {
-            outputLines.push(...diffLines);
-          }
-          continue;
-        }
-
-        // 3. Shell / Terminal Command Session
-        if (
-          trimmed.startsWith('$ ') ||
-          trimmed.startsWith('> ') ||
-          /^PS [A-Z]:\\/i.test(trimmed) ||
-          /^[A-Z]:\\[^>]*>/i.test(trimmed) ||
-          trimmed.startsWith('On branch ') ||
-          trimmed.startsWith('Changes not staged for commit:') ||
-          trimmed.startsWith('Untracked files:')
-        ) {
-          const termLines: string[] = [];
-          while (i < lines.length) {
-            const curLine = lines[i];
-            const curTrim = curLine.trim();
-
-            // Stop on new diff or clear conversational markdown headings/quotes/bullets
-            if (
-              (curTrim.startsWith('diff --git ') || curTrim.startsWith('--- a/')) &&
-              termLines.length > 0
-            ) {
-              break;
-            }
-            if (curTrim.startsWith('# ') || curTrim.startsWith('## ') || curTrim.startsWith('### ')) {
-              break;
-            }
-            if (curTrim.length === 0 && i + 1 < lines.length && lines[i + 1].trim().length === 0) {
-              // 2 consecutive empty lines denote paragraph break
-              break;
-            }
-
-            termLines.push(curLine);
-            i++;
-          }
-
-          if (isTerminalBlock(termLines)) {
-            outputLines.push('```bash', ...termLines, '```');
-          } else {
-            outputLines.push(...termLines);
-          }
-          continue;
-        }
-
-        // 4. Source Code Block (3+ lines)
-        if (trimmed.length > 0) {
-          const candidateLines: string[] = [];
-          let j = i;
-          while (j < lines.length) {
-            const curLine = lines[j];
-            const curTrim = curLine.trim();
-
-            if (curTrim.length === 0) {
-              if (j + 1 < lines.length && lines[j + 1].trim().length === 0) {
-                break;
-              }
-              candidateLines.push(curLine);
-              j++;
-              continue;
-            }
-
-            if (curTrim.startsWith('# ') || curTrim.startsWith('## ') || curTrim.startsWith('### ')) {
-              break;
-            }
-
-            candidateLines.push(curLine);
-            j++;
-          }
-
-          const blockText = candidateLines.join('\n');
-          const detectedLang = detectCodeLanguage(blockText, candidateLines.filter((l) => l.trim().length > 0));
-
-          if (detectedLang) {
-            outputLines.push(`\`\`\`${detectedLang}`, ...candidateLines, '```');
-            i = j;
-            continue;
-          }
-        }
-
-        outputLines.push(line);
-        i++;
-      }
-
-      return outputLines.join('\n');
+      return processUnfencedPart(part);
     })
     .join('');
 }

@@ -1085,8 +1085,11 @@ select option:not(:disabled),
   max-width: 100%;
 }
 
+
 .markdown-rendered p {
-  margin-bottom: 0.75rem;
+  margin-bottom: 8px;
+  line-height: 1.55;
+  color: var(--text-main);
 }
 
 .markdown-rendered p:last-child {
@@ -1491,11 +1494,6 @@ select option:not(:disabled),
 .markdown-rendered h3 { font-size: 1.05rem; }
 .markdown-rendered h4 { font-size: 0.95rem; }
 
-.markdown-rendered p {
-  margin-bottom: 8px;
-  line-height: 1.55;
-  color: var(--text-main);
-}
 
 .markdown-rendered ul {
   list-style-type: disc;

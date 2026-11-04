@@ -32,12 +32,10 @@ export const getChangeHunks = (
       if (isChanged) {
         currentStart ??= idx;
         currentEnd = idx;
-      } else {
-        if (currentStart !== null && currentEnd !== null) {
-          hunks.push({ id: hunks.length + 1, startIndex: currentStart, endIndex: currentEnd });
-          currentStart = null;
-          currentEnd = null;
-        }
+      } else if (currentStart !== null && currentEnd !== null) {
+        hunks.push({ id: hunks.length + 1, startIndex: currentStart, endIndex: currentEnd });
+        currentStart = null;
+        currentEnd = null;
       }
     });
   } else if (mode === 'unified' && diff.unifiedLines) {
@@ -52,12 +50,10 @@ export const getChangeHunks = (
       if (isChanged) {
         currentStart ??= idx;
         currentEnd = idx;
-      } else {
-        if (currentStart !== null && currentEnd !== null) {
-          hunks.push({ id: hunks.length + 1, startIndex: currentStart, endIndex: currentEnd });
-          currentStart = null;
-          currentEnd = null;
-        }
+      } else if (currentStart !== null && currentEnd !== null) {
+        hunks.push({ id: hunks.length + 1, startIndex: currentStart, endIndex: currentEnd });
+        currentStart = null;
+        currentEnd = null;
       }
     });
   }

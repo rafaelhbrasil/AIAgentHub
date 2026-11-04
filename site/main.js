@@ -59,13 +59,13 @@ function initShowcaseTabs() {
 
   tabs.forEach(tab => {
     tab.addEventListener('click', () => {
-      const targetId = tab.getAttribute('data-view');
+      const targetId = tab.dataset.view;
 
       tabs.forEach(t => t.classList.remove('active'));
       views.forEach(v => v.classList.remove('active'));
 
       tab.classList.add('active');
-      const activeView = document.getElementById(targetId);
+      const activeView = targetId ? document.getElementById(targetId) : null;
       if (activeView) {
         activeView.classList.add('active');
       }
@@ -84,13 +84,13 @@ function initTerminalTabs() {
 
   tabButtons.forEach(btn => {
     btn.addEventListener('click', () => {
-      const targetId = btn.getAttribute('data-target');
+      const targetId = btn.dataset.target;
 
       tabButtons.forEach(b => b.classList.remove('active'));
       codePanes.forEach(p => p.classList.remove('active'));
 
       btn.classList.add('active');
-      const activePane = document.getElementById(targetId);
+      const activePane = targetId ? document.getElementById(targetId) : null;
       if (activePane) {
         activePane.classList.add('active');
       }

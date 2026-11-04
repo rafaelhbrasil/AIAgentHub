@@ -6,6 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import { isPathForbiddenForBrowsing, isPathForbiddenForWorkspace, stripTrailingSeparators } from '../../utils/pathValidation';
 import { isProviderOperational } from '../../utils/providerSort';
 import { Spinner } from '../common/Spinner';
+import { ProviderSelect } from '../common/ProviderSelect';
 
 interface FolderExplorerModalProps {
   onSuccess: (workspaceId: string) => void;
@@ -163,6 +164,44 @@ export const FolderExplorerModal: React.FC<FolderExplorerModalProps> = ({ onSucc
 
   const clean = stripTrailingSeparators(currentPath);
   const pathParts = clean.split(/[/\\]/);
+
+  const renderFolderListContent = () => {
+    if (isLoadingFolders) {
+      return <div style={{ color: 'var(--text-muted)', padding: '12px' }}>Loading folders...</div>;
+    }
+    const directoryEntries = browserData?.entries?.filter((e) => e.isDirectory) || [];
+    if (directoryEntries.length === 0) {
+      return (
+        <div style={{ color: 'var(--text-muted)', padding: '12px', gridColumn: '1 / -1' }}>
+          No subdirectories in this folder.
+        </div>
+      );
+    }
+    return directoryEntries.map((d) => (
+      <button
+        type="button"
+        key={d.fullPath}
+        className={`folder-tile ${currentPath.toLowerCase() === d.fullPath.toLowerCase() ? 'selected' : ''}`}
+        onClick={() => loadDirectory(d.fullPath)}
+        title={`Click to open: ${d.name}`}
+        style={{ background: 'transparent', border: 'none', textAlign: 'left', font: 'inherit' }}
+      >
+        📁 <span>{d.name}</span>
+      </button>
+    ));
+  };
+
+  const renderProviderSelector = () => (
+    <ProviderSelect
+      id="workspaceDefaultProviderSelect"
+      value={defaultProvider}
+      onChange={setDefaultProvider}
+      availableProviders={availableProviders}
+      isLoading={isLoadingProviders}
+      onCancel={onCancel}
+      emptyStateSuffix="page to configure one."
+    />
+  );
 
   return (
     <div>
@@ -377,28 +416,7 @@ export const FolderExplorerModal: React.FC<FolderExplorerModalProps> = ({ onSucc
           )}
 
           <div className="explorer-folder-list">
-            {isLoadingFolders ? (
-              <div style={{ color: 'var(--text-muted)', padding: '12px' }}>Loading folders...</div>
-            ) : !browserData || !browserData.entries || browserData.entries.filter((e) => e.isDirectory).length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: '12px', gridColumn: '1 / -1' }}>
-                No subdirectories in this folder.
-              </div>
-            ) : (
-              browserData.entries
-                .filter((e) => e.isDirectory)
-                .map((d) => (
-                  <button
-                    type="button"
-                    key={d.fullPath}
-                    className={`folder-tile ${currentPath.toLowerCase() === d.fullPath.toLowerCase() ? 'selected' : ''}`}
-                    onClick={() => loadDirectory(d.fullPath)}
-                    title={`Click to open: ${d.name}`}
-                    style={{ background: 'transparent', border: 'none', textAlign: 'left', font: 'inherit' }}
-                  >
-                    📁 <span>{d.name}</span>
-                  </button>
-                ))
-            )}
+            {renderFolderListContent()}
           </div>
         </div>
       </div>
@@ -417,51 +435,7 @@ export const FolderExplorerModal: React.FC<FolderExplorerModalProps> = ({ onSucc
 
       <div className="form-group">
         <label className="form-label" htmlFor="workspaceDefaultProviderSelect">Default AI Assistant Provider</label>
-        {isLoadingProviders ? (
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', padding: '6px 0' }}>
-            Loading available providers...
-          </div>
-        ) : availableProviders.length === 0 ? (
-          <div
-            style={{
-              padding: '10px 14px',
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              borderRadius: '6px',
-              color: '#f87171',
-              fontSize: '0.85rem',
-              lineHeight: 1.5,
-            }}
-          >
-            ⚠️ No operational AI providers are currently available. Please install and authenticate a provider in the{' '}
-            <a
-              href="/providers"
-              onClick={(e) => {
-                e.preventDefault();
-                onCancel();
-                window.history.pushState({}, '', '/providers');
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }}
-              style={{ color: '#60a5fa', textDecoration: 'underline', fontWeight: 600, cursor: 'pointer' }}
-            >
-              AI Providers
-            </a>{' '}
-            page to configure one.
-          </div>
-        ) : (
-          <select
-            id="workspaceDefaultProviderSelect"
-            className="form-select"
-            value={defaultProvider}
-            onChange={(e) => setDefaultProvider(e.target.value)}
-          >
-            {availableProviders.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.displayName}
-              </option>
-            ))}
-          </select>
-        )}
+        {renderProviderSelector()}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '16px' }}>

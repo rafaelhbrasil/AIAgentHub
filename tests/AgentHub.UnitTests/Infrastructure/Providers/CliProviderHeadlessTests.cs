@@ -81,7 +81,7 @@ public sealed class CliProviderHeadlessTests
     {
         var options = Options.Create(new CliExecutionOptions { Headless = false, Shell = "PowerShell" });
         var loggerMock = NSubstitute.Substitute.For<IPromptLogger>();
-        var headedExecutor = new HeadedProcessExecutor(options);
+        var headedExecutor = new HeadedProcessExecutor();
         var provider = new TestDotnetCliProvider(options, loggerMock, headedExecutor);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
@@ -136,8 +136,7 @@ public sealed class CliProviderHeadlessTests
     [Fact]
     public async Task RunCommandAsync_HeadedExecutor_ExecutesScriptAndReturnsOutput()
     {
-        var options = Options.Create(new CliExecutionOptions { Headless = false, HeadedAutoCloseDelaySeconds = 0 });
-        var executor = new HeadedProcessExecutor(options);
+        var executor = new HeadedProcessExecutor();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         var result = await executor.RunCommandAsync("dotnet", "--version", null, cts.Token, "Test — Version");

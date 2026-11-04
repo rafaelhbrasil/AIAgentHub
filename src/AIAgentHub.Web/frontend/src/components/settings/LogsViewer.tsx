@@ -3,6 +3,13 @@ import { apiFetch } from '../../services/apiClient';
 import { useToast } from '../../context/ToastContext';
 import { LogFileSummaryDto, LogTailDto } from '../../types/logs';
 
+const LEVEL_LABELS: Record<'ALL' | 'ERROR' | 'WARN' | 'INFO', string> = {
+  ALL: 'All',
+  ERROR: 'Errors',
+  WARN: 'Warnings',
+  INFO: 'Info',
+};
+
 export const LogsViewer: React.FC = () => {
   const { showToast } = useToast();
   const [files, setFiles] = useState<LogFileSummaryDto[]>([]);
@@ -102,7 +109,7 @@ export const LogsViewer: React.FC = () => {
       link.download = selectedFileName;
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
+      link.remove();
       window.URL.revokeObjectURL(objectUrl);
       showToast(`Downloaded ${selectedFileName}`, 'success');
     } catch {
@@ -138,7 +145,13 @@ export const LogsViewer: React.FC = () => {
   // Filter lines by level and text query
   const filteredLines = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return tailLines.filter((line) => {
+    const prefix = selectedFileName || 'log';
+    const indexed = tailLines.map((line, lineIndex) => ({
+      id: `${prefix}_${lineIndex}_${line.slice(0, 20)}`,
+      line,
+      lineIndex,
+    }));
+    return indexed.filter(({ line }) => {
       const level = getLineLevel(line);
 
       if (levelFilter === 'ERROR' && level !== 'ERROR') return false;
@@ -151,9 +164,64 @@ export const LogsViewer: React.FC = () => {
 
       return true;
     });
-  }, [tailLines, levelFilter, searchQuery]);
+  }, [tailLines, levelFilter, searchQuery, selectedFileName]);
 
   const selectedFileSummary = files.find((f) => f.fileName === selectedFileName);
+
+  const renderLogContent = () => {
+    if (isLoadingTail && tailLines.length === 0) {
+      return (
+        <div style={{ color: 'var(--text-muted)', padding: '20px', textAlign: 'center' }}>
+          Loading log entries...
+        </div>
+      );
+    }
+    if (files.length === 0) {
+      return (
+        <div style={{ color: 'var(--text-muted)', padding: '20px', textAlign: 'center' }}>
+          No log files found in server logs directory.
+        </div>
+      );
+    }
+    if (filteredLines.length === 0) {
+      return (
+        <div style={{ color: 'var(--text-muted)', padding: '20px', textAlign: 'center' }}>
+          {tailLines.length > 0
+            ? 'No lines match the active filter criteria.'
+            : 'Log file is currently empty.'}
+        </div>
+      );
+    }
+    return filteredLines.map(({ id, line, lineIndex }) => {
+      const level = getLineLevel(line);
+      const color = getLineColor(level);
+
+      return (
+        <div
+          key={id}
+          style={{
+            display: 'flex',
+            gap: '12px',
+            color: color,
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-all',
+          }}
+        >
+          <span
+            style={{
+              color: 'rgba(255, 255, 255, 0.25)',
+              userSelect: 'none',
+              textAlign: 'right',
+              minWidth: '36px',
+            }}
+          >
+            {lineIndex + 1}
+          </span>
+          <span style={{ flex: '1 1 auto' }}>{line}</span>
+        </div>
+      );
+    });
+  };
 
   return (
     <div className="card glass" style={{ maxWidth: '1100px', marginTop: '16px' }}>
@@ -270,7 +338,7 @@ export const LogsViewer: React.FC = () => {
                 borderRadius: '4px',
               }}
             >
-              {lvl === 'ALL' ? 'All' : lvl === 'ERROR' ? 'Errors' : lvl === 'WARN' ? 'Warnings' : 'Info'}
+              {LEVEL_LABELS[lvl]}
             </button>
           ))}
         </div>
@@ -333,51 +401,7 @@ export const LogsViewer: React.FC = () => {
           boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.4)',
         }}
       >
-        {isLoadingTail && tailLines.length === 0 ? (
-          <div style={{ color: 'var(--text-muted)', padding: '20px', textAlign: 'center' }}>
-            Loading log entries...
-          </div>
-        ) : files.length === 0 ? (
-          <div style={{ color: 'var(--text-muted)', padding: '20px', textAlign: 'center' }}>
-            No log files found in server logs directory.
-          </div>
-        ) : filteredLines.length === 0 ? (
-          <div style={{ color: 'var(--text-muted)', padding: '20px', textAlign: 'center' }}>
-            {tailLines.length > 0
-              ? 'No lines match the active filter criteria.'
-              : 'Log file is currently empty.'}
-          </div>
-        ) : (
-          filteredLines.map((line, idx) => {
-            const level = getLineLevel(line);
-            const color = getLineColor(level);
-
-            return (
-              <div
-                key={idx}
-                style={{
-                  display: 'flex',
-                  gap: '12px',
-                  color: color,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-all',
-                }}
-              >
-                <span
-                  style={{
-                    color: 'rgba(255, 255, 255, 0.25)',
-                    userSelect: 'none',
-                    textAlign: 'right',
-                    minWidth: '36px',
-                  }}
-                >
-                  {idx + 1}
-                </span>
-                <span style={{ flex: 1 }}>{line}</span>
-              </div>
-            );
-          })
-        )}
+        {renderLogContent()}
         <div ref={consoleEndRef} />
       </div>
 

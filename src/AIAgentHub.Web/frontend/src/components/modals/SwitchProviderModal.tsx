@@ -22,6 +22,69 @@ interface HistoryOption {
   disabled: boolean;
 }
 
+function buildHistoryOptions(
+  targetSession: ConversationProviderSessionDto | undefined,
+  diffInteractions: number,
+  totalInteractions: number,
+  recentCounts: number[]
+): HistoryOption[] {
+  const diffSuffix = diffInteractions === 1 ? 'interaction' : 'interactions';
+  const deltaLabel = targetSession
+    ? `Differential (${diffInteractions} ${diffSuffix}) — Only unshared prompts & responses`
+    : `Differential (${diffInteractions} ${diffSuffix}) — Full initial context`;
+
+  const recentOptions: HistoryOption[] = recentCounts.map((count) => {
+    let disabled = false;
+    let note = '';
+    if (targetSession) {
+      if (diffInteractions <= count) {
+        disabled = true;
+        note = '(previously migrated)';
+      }
+    } else if (totalInteractions < count) {
+      disabled = true;
+      const countSuffix = totalInteractions === 1 ? 'interaction' : 'interactions';
+      note = `(conversation only has ${totalInteractions} ${countSuffix})`;
+    }
+
+    const detailSuffix = note ? ` — ${note}` : ` — Last ${count} prompts & responses`;
+    return {
+      id: `recent_${count}`,
+      label: `Recent ${count} interactions (${count} turns)${detailSuffix}`,
+      count: Math.min(count, totalInteractions),
+      disabled,
+    };
+  });
+
+  const totalSuffix = totalInteractions === 1 ? 'interaction' : 'interactions';
+  const fullLabel =
+    targetSession && diffInteractions < totalInteractions
+      ? `Full (${totalInteractions} interactions) — (previously migrated)`
+      : `Full (${totalInteractions} ${totalSuffix}) — Complete conversation history`;
+
+  return [
+    {
+      id: 'delta',
+      label: deltaLabel,
+      count: diffInteractions,
+      disabled: false,
+    },
+    ...recentOptions,
+    {
+      id: 'all',
+      label: fullLabel,
+      count: totalInteractions,
+      disabled: Boolean(targetSession && diffInteractions < totalInteractions),
+    },
+    {
+      id: 'none',
+      label: 'None (0 interactions) — Fresh session (history preserved for future migration)',
+      count: 0,
+      disabled: false,
+    },
+  ];
+}
+
 export const SwitchProviderModal: React.FC<SwitchProviderModalProps> = ({
   conversation,
   onSuccess,
@@ -69,7 +132,8 @@ export const SwitchProviderModal: React.FC<SwitchProviderModalProps> = ({
             setRecentCounts(sorted);
           }
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
+        console.warn('Failed to load provider switch data:', err);
         showToast('Failed to load available providers.', 'error');
       } finally {
         setIsLoading(false);
@@ -113,57 +177,15 @@ export const SwitchProviderModal: React.FC<SwitchProviderModalProps> = ({
       ).length
     : totalInteractions;
 
-  // Build ordered history scope options based on interaction turns (1 prompt + 1 response = 1 interaction)
-  const historyOptions: HistoryOption[] = [
-    {
-      id: 'delta',
-      label: targetSession
-        ? `Differential (${diffInteractions} interaction${diffInteractions === 1 ? '' : 's'}) — Only unshared prompts & responses`
-        : `Differential (${diffInteractions} interaction${diffInteractions === 1 ? '' : 's'}) — Full initial context`,
-      count: diffInteractions,
-      disabled: false,
-    },
-    ...recentCounts.map((count) => {
-      let disabled = false;
-      let note = '';
-      if (targetSession) {
-        if (diffInteractions <= count) {
-          disabled = true;
-          note = '(previously migrated)';
-        }
-      } else if (totalInteractions < count) {
-        disabled = true;
-        note = `(conversation only has ${totalInteractions} interaction${totalInteractions === 1 ? '' : 's'})`;
-      }
-
-      return {
-        id: `recent_${count}`,
-        label: `Recent ${count} interactions (${count} turns)${note ? ` — ${note}` : ` — Last ${count} prompts & responses`}`,
-        count: Math.min(count, totalInteractions),
-        disabled,
-      };
-    }),
-    {
-      id: 'all',
-      label:
-        targetSession && diffInteractions < totalInteractions
-          ? `Full (${totalInteractions} interactions) — (previously migrated)`
-          : `Full (${totalInteractions} interaction${totalInteractions === 1 ? '' : 's'}) — Complete conversation history`,
-      count: totalInteractions,
-      disabled: Boolean(targetSession && diffInteractions < totalInteractions),
-    },
-    {
-      id: 'none',
-      label: 'None (0 interactions) — Fresh session (history preserved for future migration)',
-      count: 0,
-      disabled: false,
-    },
-  ];
+  const historyOptions = React.useMemo(
+    () => buildHistoryOptions(targetSession, diffInteractions, totalInteractions, recentCounts),
+    [targetSession, diffInteractions, totalInteractions, recentCounts]
+  );
 
   // Auto-fallback if currently selected option becomes disabled
   useEffect(() => {
     const selected = historyOptions.find((o) => o.id === historyScope);
-    if (selected && selected.disabled) {
+    if (selected?.disabled) {
       setHistoryScope('delta');
     }
   }, [historyScope, historyOptions]);
@@ -171,6 +193,24 @@ export const SwitchProviderModal: React.FC<SwitchProviderModalProps> = ({
   const calculatePreviewCount = (): number => {
     const selected = historyOptions.find((o) => o.id === historyScope);
     return selected ? selected.count : diffInteractions;
+  };
+
+  const renderHandoffSessionInfo = () => {
+    if (historyScope === 'none') {
+      return (
+        <li style={{ color: 'var(--text-accent, #818cf8)' }}>
+          ℹ️ Starting fresh session. Previous conversation history is preserved and will remain available to migrate if you switch back or don't execute prompts in {targetProviderId}.
+        </li>
+      );
+    }
+    if (targetSession) {
+      return (
+        <li>
+          Existing session found (active on {new Date(targetSession.lastActiveAtUtc).toLocaleDateString()}).
+        </li>
+      );
+    }
+    return <li>Starting a new provider session in workspace directory.</li>;
   };
 
   const handleSwitch = async () => {
@@ -364,17 +404,7 @@ export const SwitchProviderModal: React.FC<SwitchProviderModalProps> = ({
           <li>
             Migrating <strong>{calculatePreviewCount()}</strong> / {totalInteractions} interactions (prompts & responses) to {targetProviderId}.
           </li>
-          {historyScope === 'none' ? (
-            <li style={{ color: 'var(--text-accent, #818cf8)' }}>
-              ℹ️ Starting fresh session. Previous conversation history is preserved and will remain available to migrate if you switch back or don't execute prompts in {targetProviderId}.
-            </li>
-          ) : targetSession ? (
-            <li>
-              Existing session found (active on {new Date(targetSession.lastActiveAtUtc).toLocaleDateString()}).
-            </li>
-          ) : (
-            <li>Starting a new provider session in workspace directory.</li>
-          )}
+          {renderHandoffSessionInfo()}
           <li>
             Active model will be set to: <code>{selectedModelId}</code>.
           </li>

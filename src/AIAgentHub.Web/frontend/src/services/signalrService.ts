@@ -104,13 +104,13 @@ export class SignalRService {
       this.leaveConversation(this.currentConversationId);
     }
     this.currentConversationId = conversationId;
-    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+    if (this.connection?.state === signalR.HubConnectionState.Connected) {
       this.connection.invoke('JoinConversation', conversationId).catch(() => {});
     }
   }
 
   public leaveConversation(conversationId: string): void {
-    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+    if (this.connection?.state === signalR.HubConnectionState.Connected) {
       this.connection.invoke('LeaveConversation', conversationId).catch(() => {});
     }
     if (this.currentConversationId === conversationId) {

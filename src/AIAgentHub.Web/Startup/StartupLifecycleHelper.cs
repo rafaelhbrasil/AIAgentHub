@@ -88,12 +88,9 @@ public static class StartupLifecycleHelper
             _ = sb.AppendLine($"  -> Local:       {primary}");
         }
 
-        foreach (var url in urlList)
+        foreach (var url in urlList.Where(url => !string.Equals(url, primary, StringComparison.OrdinalIgnoreCase)))
         {
-            if (!string.Equals(url, primary, StringComparison.OrdinalIgnoreCase))
-            {
-                _ = sb.AppendLine($"  -> Fallback:    {url}");
-            }
+            _ = sb.AppendLine($"  -> Fallback:    {url}");
         }
 
         if (!string.IsNullOrWhiteSpace(safeClientIp))

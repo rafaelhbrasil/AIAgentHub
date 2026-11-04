@@ -20,7 +20,7 @@ export function isPathForbiddenForBrowsing(
   rawPath: string | null | undefined,
   forbiddenPatterns: string[]
 ): boolean {
-  if (!rawPath || !rawPath.trim()) return false;
+  if (!rawPath?.trim()) return false;
 
   const normalized = normalizePath(rawPath);
 
@@ -57,7 +57,7 @@ export function isPathForbiddenForWorkspace(
   rawPath: string | null | undefined,
   forbiddenPatterns: string[]
 ): boolean {
-  if (!rawPath || !rawPath.trim()) return true;
+  if (!rawPath?.trim()) return true;
 
   const normalized = normalizePath(rawPath);
 

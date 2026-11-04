@@ -78,12 +78,9 @@ public sealed class CertificateManager : ICertificateManager
         try
         {
             var hostEntry = Dns.GetHostEntry(Dns.GetHostName());
-            foreach (var ip in hostEntry.AddressList)
+            foreach (var ip in hostEntry.AddressList.Where(ip => ip.AddressFamily is AddressFamily.InterNetwork or AddressFamily.InterNetworkV6))
             {
-                if (ip.AddressFamily is AddressFamily.InterNetwork or AddressFamily.InterNetworkV6)
-                {
-                    sanBuilder.AddIpAddress(ip);
-                }
+                sanBuilder.AddIpAddress(ip);
             }
         }
         catch

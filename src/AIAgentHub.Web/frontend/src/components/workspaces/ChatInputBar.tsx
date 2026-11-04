@@ -153,40 +153,47 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     }, 10);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (autocompleteState.isOpen) {
-      const items = getFilteredItems();
-      if (items.length > 0) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setAutocompleteState((prev) => ({
-            ...prev,
-            selectedIndex: (prev.selectedIndex + 1) % items.length,
-          }));
-          return;
-        }
-        if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          setAutocompleteState((prev) => ({
-            ...prev,
-            selectedIndex: (prev.selectedIndex - 1 + items.length) % items.length,
-          }));
-          return;
-        }
-        if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
-          e.preventDefault();
-          const target = items[autocompleteState.selectedIndex] || items[0];
-          if (target) {
-            handleSelectAutocomplete(target);
-          }
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          setAutocompleteState((prev) => ({ ...prev, isOpen: false }));
-          return;
-        }
+  const handleAutocompleteKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement>,
+    items: AutocompleteItem[]
+  ): boolean => {
+    if (items.length === 0) return false;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setAutocompleteState((prev) => ({
+        ...prev,
+        selectedIndex: (prev.selectedIndex + 1) % items.length,
+      }));
+      return true;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setAutocompleteState((prev) => ({
+        ...prev,
+        selectedIndex: (prev.selectedIndex - 1 + items.length) % items.length,
+      }));
+      return true;
+    }
+    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+      e.preventDefault();
+      const target = items[autocompleteState.selectedIndex] || items[0];
+      if (target) {
+        handleSelectAutocomplete(target);
       }
+      return true;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setAutocompleteState((prev) => ({ ...prev, isOpen: false }));
+      return true;
+    }
+    return false;
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (autocompleteState.isOpen && handleAutocompleteKeyDown(e, getFilteredItems())) {
+      return;
     }
 
     // On mobile devices, Enter inserts a line break and does NOT send

@@ -21,6 +21,40 @@ interface DiffViewerModalProps {
   customChanges?: FileChangeDto[];
 }
 
+function handleDiffNavigationKeyDown(
+  e: KeyboardEvent,
+  callbacks: {
+    onPrevChange: () => void;
+    onNextChange: () => void;
+    onPrevFile: () => void;
+    onNextFile: () => void;
+  }
+) {
+  if (e.key === 'F7') {
+    e.preventDefault();
+    if (e.shiftKey) {
+      callbacks.onPrevChange();
+    } else {
+      callbacks.onNextChange();
+    }
+    return;
+  }
+  if (!e.altKey) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    callbacks.onNextChange();
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    callbacks.onPrevChange();
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    callbacks.onPrevFile();
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    callbacks.onNextFile();
+  }
+}
+
 export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
   conversationId,
   workspaceId,
@@ -148,26 +182,12 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
         return;
       }
       if (isEditing) return;
-      if (e.key === 'F7') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handlePrevChange();
-        } else {
-          handleNextChange();
-        }
-      } else if (e.altKey && e.key === 'ArrowDown') {
-        e.preventDefault();
-        handleNextChange();
-      } else if (e.altKey && e.key === 'ArrowUp') {
-        e.preventDefault();
-        handlePrevChange();
-      } else if (e.altKey && e.key === 'ArrowLeft') {
-        e.preventDefault();
-        handlePrevFile();
-      } else if (e.altKey && e.key === 'ArrowRight') {
-        e.preventDefault();
-        handleNextFile();
-      }
+      handleDiffNavigationKeyDown(e, {
+        onPrevChange: handlePrevChange,
+        onNextChange: handleNextChange,
+        onPrevFile: handlePrevFile,
+        onNextFile: handleNextFile,
+      });
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -384,6 +404,44 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
     return <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading diffs...</div>;
   }
 
+  const renderDiffBody = () => {
+    if (!activeDiff) {
+      return <p style={{ color: 'var(--text-muted)' }}>Loading diff details...</p>;
+    }
+    if (activeDiff.isBinary) {
+      return <DiffBinaryView activeDiff={activeDiff} />;
+    }
+    if (viewMode === 'unified') {
+      return <DiffUnifiedView unifiedLines={activeDiff.unifiedLines || []} isWordWrap={isWordWrap} />;
+    }
+    if (isEditing) {
+      return (
+        <DiffEditorView
+          isCreated={isCreated}
+          editedContent={editedContent}
+          isFullscreen={isFullscreen}
+          isWordWrap={isWordWrap}
+          onContentChange={setEditedContent}
+          onExitEditing={() => setIsEditing(false)}
+        />
+      );
+    }
+    return (
+      <DiffSideBySideView
+        sideBySideLines={activeDiff.sideBySideLines || []}
+        isCreated={isCreated}
+        isDeleted={isDeleted}
+        isMobile={isMobile}
+        sideBySideMobileTab={sideBySideMobileTab}
+        topPaneRef={topPaneRef}
+        bottomPaneRef={bottomPaneRef}
+        onTopScroll={handleTopScroll}
+        onBottomScroll={handleBottomScroll}
+        onStartEditing={readOnly ? undefined : () => setIsEditing(true)}
+      />
+    );
+  };
+
   const modalContent = (
     <div className={`diff-modal-body ${isFullscreen ? 'diff-modal-fullscreen' : ''}`}>
       {/* Top controls / header bar */}
@@ -426,35 +484,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
           marginBottom: isFullscreen ? '0' : '12px',
         }}
       >
-        {!activeDiff ? (
-          <p style={{ color: 'var(--text-muted)' }}>Loading diff details...</p>
-        ) : activeDiff.isBinary ? (
-          <DiffBinaryView activeDiff={activeDiff} />
-        ) : viewMode === 'unified' ? (
-          <DiffUnifiedView unifiedLines={activeDiff.unifiedLines || []} isWordWrap={isWordWrap} />
-        ) : isEditing ? (
-          <DiffEditorView
-            isCreated={isCreated}
-            editedContent={editedContent}
-            isFullscreen={isFullscreen}
-            isWordWrap={isWordWrap}
-            onContentChange={setEditedContent}
-            onExitEditing={() => setIsEditing(false)}
-          />
-        ) : (
-          <DiffSideBySideView
-            sideBySideLines={activeDiff.sideBySideLines || []}
-            isCreated={isCreated}
-            isDeleted={isDeleted}
-            isMobile={isMobile}
-            sideBySideMobileTab={sideBySideMobileTab}
-            topPaneRef={topPaneRef}
-            bottomPaneRef={bottomPaneRef}
-            onTopScroll={handleTopScroll}
-            onBottomScroll={handleBottomScroll}
-            onStartEditing={readOnly ? undefined : () => setIsEditing(true)}
-          />
-        )}
+        {renderDiffBody()}
       </div>
 
       {/* Footer action bar (Normal mode only) */}

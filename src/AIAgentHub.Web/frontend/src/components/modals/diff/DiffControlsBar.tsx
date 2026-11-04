@@ -33,6 +33,16 @@ interface DiffControlsBarProps {
   initialDropdownOpen?: boolean;
 }
 
+function getDiffBadgeStyle(isCreated: boolean, isDeleted: boolean): { background: string; color: string } {
+  if (isCreated) {
+    return { background: 'rgba(74, 222, 128, 0.15)', color: '#4ade80' };
+  }
+  if (isDeleted) {
+    return { background: 'rgba(248, 113, 113, 0.15)', color: '#f87171' };
+  }
+  return { background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8' };
+}
+
 export const DiffControlsBar: React.FC<DiffControlsBarProps> = ({
   activeDiff,
   changes,
@@ -335,15 +345,10 @@ export const DiffControlsBar: React.FC<DiffControlsBarProps> = ({
                       fontSize: '0.68rem',
                       padding: '1px 5px',
                       borderRadius: '3px',
-                      background: isItemCreated
-                        ? 'rgba(74, 222, 128, 0.15)'
-                        : isItemDeleted
-                        ? 'rgba(248, 113, 113, 0.15)'
-                        : 'rgba(99, 102, 241, 0.15)',
-                      color: isItemCreated ? '#4ade80' : isItemDeleted ? '#f87171' : '#818cf8',
                       fontWeight: 600,
                       flexShrink: 0,
                       whiteSpace: 'nowrap',
+                      ...getDiffBadgeStyle(isItemCreated, isItemDeleted),
                     }}
                   >
                     {itemLabel}
@@ -391,14 +396,9 @@ export const DiffControlsBar: React.FC<DiffControlsBarProps> = ({
           fontSize: '0.74rem',
           padding: '2px 8px',
           borderRadius: '4px',
-          background: isCreated
-            ? 'rgba(74, 222, 128, 0.15)'
-            : isDeleted
-            ? 'rgba(248, 113, 113, 0.15)'
-            : 'rgba(99, 102, 241, 0.15)',
-          color: isCreated ? '#4ade80' : isDeleted ? '#f87171' : '#818cf8',
           fontWeight: 600,
           flexShrink: 0,
+          ...getDiffBadgeStyle(isCreated, isDeleted),
         }}
       >
         {changeLabel}

@@ -182,13 +182,10 @@ public sealed class ConversationService(
         foreach (var ws in workspaces)
         {
             var convs = await _conversationRepository.GetByWorkspaceIdAsync(ws.Id, cancellationToken);
-            foreach (var c in convs)
+            foreach (var c in convs.Where(c => c.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                               c.Messages.Any(m => m.Content.Contains(query, StringComparison.OrdinalIgnoreCase))))
             {
-                if (c.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    c.Messages.Any(m => m.Content.Contains(query, StringComparison.OrdinalIgnoreCase)))
-                {
-                    allConversations.Add(MapToDto(c));
-                }
+                allConversations.Add(MapToDto(c));
             }
         }
 

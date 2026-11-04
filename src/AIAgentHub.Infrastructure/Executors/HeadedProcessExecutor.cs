@@ -5,14 +5,10 @@ using AIAgentHub.Application.Providers;
 using AIAgentHub.Domain.Configuration;
 using AIAgentHub.Infrastructure.Providers;
 
-using Microsoft.Extensions.Options;
-
 namespace AIAgentHub.Infrastructure.Executors;
 
-public class HeadedProcessExecutor(IOptions<CliExecutionOptions> options) : ProcessExecutorBase
+public class HeadedProcessExecutor : ProcessExecutorBase
 {
-    private readonly IOptions<CliExecutionOptions> _options = options;
-
     public override async Task<ProcessCommandResult> RunCommandAsync(
         string executable,
         string arguments,
@@ -157,7 +153,7 @@ public class HeadedProcessExecutor(IOptions<CliExecutionOptions> options) : Proc
         }
     }
 
-    public async Task StreamLogFileAsync(string logFilePath, ProviderExecutionContext context, CancellationToken cancellationToken)
+    public static async Task StreamLogFileAsync(string logFilePath, ProviderExecutionContext context, CancellationToken cancellationToken)
     {
         long lastReadPosition = 0;
 

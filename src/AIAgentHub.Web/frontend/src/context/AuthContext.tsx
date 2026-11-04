@@ -18,7 +18,7 @@ interface AuthContextType {
   setUsername: (val: string) => void;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isSetupCompleted, setIsSetupCompleted] = useState<boolean>(true);
@@ -45,7 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const sessionRes = await apiFetch<AuthSessionResponse>('/api/v1/auth/session');
-      if (sessionRes.ok && sessionRes.data && sessionRes.data.isAuthenticated) {
+      if (sessionRes.ok && sessionRes.data?.isAuthenticated) {
         setIsAuthenticated(true);
         setUsername(sessionRes.data.username || 'admin');
       } else {

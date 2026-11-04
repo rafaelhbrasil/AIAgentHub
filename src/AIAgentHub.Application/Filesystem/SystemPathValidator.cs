@@ -38,13 +38,10 @@ public sealed class SystemPathValidator : ISystemPathValidator
         var normalized = NormalizePath(fullPath);
 
         // Check exact match or child of any forbidden folder/pattern
-        foreach (var patternRegex in _compiledPatternsLazy.Value)
+        if (_compiledPatternsLazy.Value.Any(patternRegex => patternRegex.IsMatch(normalized)))
         {
-            if (patternRegex.IsMatch(normalized))
-            {
-                reason = $"Directory '{fullPath}' is a protected system folder and cannot be opened.";
-                return true;
-            }
+            reason = $"Directory '{fullPath}' is a protected system folder and cannot be opened.";
+            return true;
         }
 
         return false;

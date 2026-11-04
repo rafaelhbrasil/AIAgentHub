@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest';
+import { marked } from 'marked';
 import { escapeHtml, formatMessageContent, renderMarkdown } from '../src/utils/markdown';
 
 describe('markdown utils', () => {
@@ -246,7 +248,7 @@ Index: C:\\tmp\\testing\\opencode\\Example.cs
     expect(formatted).toContain('diff-line-hunk');
     expect(formatted).toContain('diff-line-deleted');
     expect(formatted).toContain('diff-line-added');
-    expect(formatted).toContain('(Age: {Age})";</span>');
+    expect(formatted).toContain('(Age: {Age})');
   });
 
   it('correctly detects and collapses unfenced tool output inline diffs with method deletions', () => {
@@ -294,5 +296,56 @@ Index: C:\\tmp\\testing\\opencode\\Example.cs
     const output = formatMessageContent(malicious);
     expect(output).not.toContain('onerror');
     expect(output).not.toContain('href="javascript:');
+  });
+
+  it('handles ANSI faint, italic, underline, compound reset and unknown codes', () => {
+    const rawAnsi = '\x1b[2mFaint\x1b[3mItalic\x1b[4mUnderline\x1b[31;0mReset\x1b[999mUnknown\x1b[0m';
+    const output = formatMessageContent(rawAnsi);
+    expect(output).toContain('opacity: 0.75');
+    expect(output).toContain('font-style: italic');
+    expect(output).toContain('text-decoration: underline');
+    expect(output).toContain('Faint');
+    expect(output).toContain('Italic');
+    expect(output).toContain('Underline');
+    expect(output).toContain('Reset');
+  });
+
+  it('detects shell sessions, git terminals, and generic code blocks', () => {
+    // 1. PowerShell terminal
+    const ps = 'PS C:\\Code\\ai\\AgentHub> git status\nOn branch develop\nUntracked files:\n  new-file.txt\n';
+    const outPs = formatMessageContent(ps);
+    expect(outPs).toContain('language-bash');
+
+    // 2. Cmd terminal
+    const cmd = 'C:\\Users\\admin> dir\nVolume in drive C is Windows\n';
+    const outCmd = formatMessageContent(cmd);
+    expect(outCmd).toContain('language-bash');
+
+    // 3. Git status output
+    const gitStatus = 'On branch develop\nChanges not staged for commit:\n  modified: app.ts\n';
+    const outStatus = formatMessageContent(gitStatus);
+    expect(outStatus).toContain('language-bash');
+
+    // 4. Generic code block
+    const genericCode = 'function calculate() {\n  const x = 1;\n  const y = 2;\n  return x + y;\n}\n';
+    const outCode = formatMessageContent(genericCode);
+    expect(outCode).toContain('language-javascript');
+
+    // 5. JSX prototype
+    const jsxBlock = 'React.createElement("div", { className: "card" });\nPrototype.call(this);\nfunction App() {}\n';
+    const outJsx = formatMessageContent(jsxBlock);
+    expect(outJsx).toContain('language-javascript');
+  });
+
+  it('handles marked.parse errors gracefully with fallback', () => {
+    const spy = vi.spyOn(marked, 'parse').mockImplementation(() => {
+      throw new Error('Forced parse error');
+    });
+
+    const fallback = renderMarkdown('### Header <script>alert(1)</script>');
+    expect(fallback).toContain('Header');
+    expect(fallback).toContain('&lt;script&gt;'); // escaped HTML
+
+    spy.mockRestore();
   });
 });

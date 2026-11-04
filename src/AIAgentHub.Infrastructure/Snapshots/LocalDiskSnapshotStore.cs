@@ -371,7 +371,7 @@ public sealed class LocalDiskSnapshotStore(
         }
         else if (change.ChangeType is FileChangeType.Modified or FileChangeType.Deleted && !string.IsNullOrEmpty(change.SnapshotPath))
         {
-            RestoreFromSnapshot(change.ConversationId, change.SnapshotPath!, targetFullPath);
+            RestoreFromSnapshot(change.ConversationId, change.SnapshotPath, targetFullPath);
         }
 
         return Task.CompletedTask;

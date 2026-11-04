@@ -27,6 +27,16 @@ interface StudioHeaderProps {
   onSwitchStudioMode?: (mode: 'chat' | 'git') => void;
 }
 
+function getProviderSwitchTooltip(isStreaming: boolean | undefined, isSwitching: boolean, providerId: string): string {
+  if (isStreaming) {
+    return 'Cannot switch provider while command is running. Please wait for it to finish or abort it.';
+  }
+  if (isSwitching) {
+    return 'Provider migration in progress. Click to view status or abort.';
+  }
+  return `Active Provider: ${providerId}. Click to switch provider.`;
+}
+
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   workspace,
   activeConversation,
@@ -84,13 +94,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   className={`badge badge-provider ${isSwitching ? 'badge-provider-switching' : ''}`}
                   disabled={isStreaming || isSwitching}
                   onClick={isStreaming ? undefined : onSwitchProvider}
-                  title={
-                    isStreaming
-                      ? 'Cannot switch provider while command is running. Please wait for it to finish or abort it.'
-                      : isSwitching
-                      ? 'Provider migration in progress. Click to view status or abort.'
-                      : `Active Provider: ${activeConversation.providerId}. Click to switch provider.`
-                  }
+                  title={getProviderSwitchTooltip(isStreaming, isSwitching, activeConversation.providerId)}
                   style={{
                     cursor: onSwitchProvider && !isStreaming ? 'pointer' : 'default',
                     border: isSwitching ? '1px solid rgba(234, 179, 8, 0.4)' : 'none',

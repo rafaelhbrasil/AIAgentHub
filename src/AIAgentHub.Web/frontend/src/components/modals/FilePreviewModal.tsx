@@ -149,7 +149,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
           >
             {rawLines.map((line, idx) => (
               <div
-                key={`raw-line-${idx}`}
+                key={`${relativePath}_L${idx}_${line.slice(0, 20)}`}
                 style={{
                   display: 'flex',
                   padding: '1px 12px',

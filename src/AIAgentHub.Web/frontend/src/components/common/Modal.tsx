@@ -36,12 +36,13 @@ export const Modal: React.FC = () => {
   const sizeClass = modal.size ? `modal-${modal.size}` : 'modal-md';
 
   return (
-    <div
+    <dialog
       id="modalContainer"
       className="modal-overlay"
-      role="dialog"
+      open
       aria-modal="true"
       aria-labelledby="modalTitle"
+      style={{ display: 'flex', border: 'none', background: 'transparent', padding: 0, margin: 0, width: '100vw', height: '100vh', maxWidth: '100vw', maxHeight: '100vh' }}
     >
       <button type="button" className="modal-backdrop" aria-label="Close modal" onClick={hideModal} />
       <div className={`modal-box glass ${sizeClass}`} id="modalBox">
@@ -60,6 +61,6 @@ export const Modal: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
+    </dialog>
   );
 };

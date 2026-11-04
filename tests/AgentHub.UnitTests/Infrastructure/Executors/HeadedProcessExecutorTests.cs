@@ -10,7 +10,7 @@ namespace AgentHub.UnitTests.Infrastructure.Executors;
 
 public class TestableHeadedProcessExecutor : HeadedProcessExecutor
 {
-    public TestableHeadedProcessExecutor() : base(Microsoft.Extensions.Options.Options.Create(new CliExecutionOptions())) { }
+    public TestableHeadedProcessExecutor() : base() { }
 
     public void CallEnsureWindowsPlatform(bool simulateWindows)
     {
@@ -52,8 +52,8 @@ public sealed class HeadedProcessExecutorTests
                 cts.Token
             );
 
-            var executor = new HeadedProcessExecutor(Microsoft.Extensions.Options.Options.Create(new CliExecutionOptions()));
-            var streamTask = executor.StreamLogFileAsync(testLogFile, context, cts.Token);
+            var executor = new HeadedProcessExecutor();
+            var streamTask = HeadedProcessExecutor.StreamLogFileAsync(testLogFile, context, cts.Token);
 
             await Task.Delay(100);
             await File.WriteAllTextAsync(testLogFile, "Line 1: Hello World\nLine 2: Testing Tee-Object");
@@ -93,8 +93,8 @@ public sealed class HeadedProcessExecutorTests
             cts.Token
         );
 
-        var executor = new HeadedProcessExecutor(Microsoft.Extensions.Options.Options.Create(new CliExecutionOptions()));
-        await executor.StreamLogFileAsync(missingLogFile, context, cts.Token);
+        var executor = new HeadedProcessExecutor();
+        await HeadedProcessExecutor.StreamLogFileAsync(missingLogFile, context, cts.Token);
         Assert.False(File.Exists(missingLogFile));
     }
 
@@ -128,7 +128,7 @@ public sealed class HeadedProcessExecutorTests
 
         var loggerMock = Substitute.For<IPromptLogger>();
         var options = new CliExecutionOptions { HeadedAutoCloseDelaySeconds = 0 };
-        var executor = new HeadedProcessExecutor(Microsoft.Extensions.Options.Options.Create(options));
+        var executor = new HeadedProcessExecutor();
 
         await executor.ExecuteAsync(
             "TestProvider",
@@ -159,8 +159,7 @@ public sealed class HeadedProcessExecutorTests
             return;
         }
 
-        var options = Microsoft.Extensions.Options.Options.Create(new CliExecutionOptions { Headless = false, HeadedAutoCloseDelaySeconds = 0 });
-        var executor = new HeadedProcessExecutor(options);
+        var executor = new HeadedProcessExecutor();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         var result = await executor.RunCommandAsync("cmd.exe", $"/c echo {prompt}", null, cts.Token, "Test — Echo");

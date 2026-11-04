@@ -27,22 +27,21 @@ public sealed class Workspace : AggregateRoot
         bool isFavorite = false,
         bool isArchived = false)
     {
-        return string.IsNullOrWhiteSpace(name)
-            ? throw new ArgumentException("Workspace name cannot be empty.", nameof(name))
-            : string.IsNullOrWhiteSpace(path)
-            ? throw new ArgumentException("Workspace path cannot be empty.", nameof(path))
-            : new Workspace
-            {
-                Id = Guid.NewGuid(),
-                Name = name.Trim(),
-                Path = System.IO.Path.GetFullPath(path.Trim()),
-                Origin = origin,
-                CreatedAtUtc = DateTimeOffset.UtcNow,
-                LastAccessedAtUtc = DateTimeOffset.UtcNow,
-                IsFavorite = isFavorite,
-                IsArchived = isArchived,
-                Settings = settings ?? new WorkspaceSettings()
-            };
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        return new Workspace
+        {
+            Id = Guid.NewGuid(),
+            Name = name.Trim(),
+            Path = System.IO.Path.GetFullPath(path.Trim()),
+            Origin = origin,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            LastAccessedAtUtc = DateTimeOffset.UtcNow,
+            IsFavorite = isFavorite,
+            IsArchived = isArchived,
+            Settings = settings ?? new WorkspaceSettings()
+        };
     }
 
     public void Rename(string newName)

@@ -63,7 +63,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [initialSettings]);
 
   const handleSave = async () => {
-    if (!settings || !settings.id) return;
+    if (!settings?.id) return;
     setIsSaving(true);
     try {
       const mode = normalizeNetworkMode(settings.networkMode);

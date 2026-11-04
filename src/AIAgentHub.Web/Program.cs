@@ -113,6 +113,8 @@ await app.RunAsync();
 // Required for WebApplicationFactory in integration tests
 public partial class Program
 {
+    protected Program() { }
+
     private const string WebRootFolderName = "wwwroot";
     private const string IndexFileName = "index.html";
 
@@ -163,7 +165,13 @@ public partial class Program
 
         if (!HasExplicitUrls(builder, args))
         {
-            _ = builder.WebHost.UseUrls("https://0.0.0.0:5432;http://0.0.0.0:5433");
+            var defaultUrls = builder.Configuration["Urls"];
+            if (string.IsNullOrWhiteSpace(defaultUrls))
+            {
+                throw new InvalidOperationException("Required setting 'Urls' is missing from appsettings.json.");
+            }
+
+            _ = builder.WebHost.UseUrls(defaultUrls);
         }
     }
 

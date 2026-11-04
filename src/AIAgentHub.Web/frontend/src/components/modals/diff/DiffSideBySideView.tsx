@@ -14,6 +14,18 @@ interface DiffSideBySideViewProps {
   onStartEditing?: () => void;
 }
 
+function getLeftLineClassName(isDel: boolean, isLeftEmpty: boolean): string {
+  if (isDel) return 'diff-line deleted';
+  if (isLeftEmpty) return 'diff-line empty';
+  return 'diff-line unchanged';
+}
+
+function getRightLineClassName(isAdd: boolean, isRightEmpty: boolean): string {
+  if (isAdd) return 'diff-line added';
+  if (isRightEmpty) return 'diff-line empty';
+  return 'diff-line unchanged';
+}
+
 export const DiffSideBySideView: React.FC<DiffSideBySideViewProps> = ({
   sideBySideLines,
   isCreated,
@@ -31,11 +43,12 @@ export const DiffSideBySideView: React.FC<DiffSideBySideViewProps> = ({
       const isDel =
         l.leftKind === 2 || (l.leftKind as any) === 'Deleted' || (l.leftKind as any) === 'Deletion';
       const isLeftEmpty = l.leftLineNumber == null;
+      const leftKey = `left_${l.leftLineNumber ?? 'none'}_${l.rightLineNumber ?? 'none'}_${i}`;
       return (
         <div
-          key={`diff-line-left-${i}`}
+          key={leftKey}
           id={`diff-line-left-${i}`}
-          className={`diff-line ${isDel ? 'deleted' : isLeftEmpty ? 'empty' : 'unchanged'}`}
+          className={getLeftLineClassName(isDel, isLeftEmpty)}
         >
           <span className="diff-line-no">{l.leftLineNumber ?? ''}</span>
           <span className="diff-line-marker">{isDel ? '-' : ' '}</span>
@@ -49,11 +62,12 @@ export const DiffSideBySideView: React.FC<DiffSideBySideViewProps> = ({
       const isAdd =
         l.rightKind === 1 || (l.rightKind as any) === 'Added' || (l.rightKind as any) === 'Addition';
       const isRightEmpty = l.rightLineNumber == null;
+      const rightKey = `right_${l.rightLineNumber ?? 'none'}_${l.leftLineNumber ?? 'none'}_${i}`;
       return (
         <div
-          key={`diff-line-right-${i}`}
+          key={rightKey}
           id={`diff-line-right-${i}`}
-          className={`diff-line ${isAdd ? 'added' : isRightEmpty ? 'empty' : 'unchanged'}`}
+          className={getRightLineClassName(isAdd, isRightEmpty)}
         >
           <span className="diff-line-no">{l.rightLineNumber ?? ''}</span>
           <span className="diff-line-marker">{isAdd ? '+' : ' '}</span>

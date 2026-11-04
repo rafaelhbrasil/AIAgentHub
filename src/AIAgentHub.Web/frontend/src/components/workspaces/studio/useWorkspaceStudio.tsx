@@ -388,7 +388,7 @@ export const useWorkspaceStudio = ({
       setConversations((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, isPinned } : c))
       );
-      if (activeConversation && activeConversation.id === convId) {
+      if (activeConversation?.id === convId) {
         setActiveConversation((prev) => (prev ? { ...prev, isPinned } : prev));
       }
     } else {
@@ -687,7 +687,7 @@ export const useWorkspaceStudio = ({
       body: { prompt },
     });
     if (!promptRes.ok) {
-      if (promptRes.status === 409 || (promptRes.error && promptRes.error.includes('already running'))) {
+      if (promptRes.status === 409 || promptRes.error?.includes('already running')) {
         showToast('A prompt is already running for this conversation.', 'warning');
         setIsStreaming(true);
       } else {

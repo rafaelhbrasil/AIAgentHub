@@ -287,8 +287,8 @@ img {
   gap: 0.5rem;
   padding: 0.35rem 0.95rem;
   border-radius: var(--radius-full);
-  background: rgba(99, 102, 241, 0.12);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  background: #1e1b4b;
+  border: 1px solid rgba(99, 102, 241, 0.4);
   font-size: 0.85rem;
   font-weight: 600;
   color: #C7D2FE;
@@ -1108,13 +1108,13 @@ img {
 }
 
 .before-badge {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: #450a0a;
+  border: 1px solid rgba(239, 68, 68, 0.4);
   color: #FEE2E2;
 }
 
 .after-badge {
-  background: rgba(99, 102, 241, 0.18);
+  background: #1e1b4b;
   border: 1px solid rgba(99, 102, 241, 0.4);
   color: #EEF2FF;
 }
@@ -1159,15 +1159,15 @@ img {
 }
 
 .comp-icon.bad {
-  background: rgba(239, 68, 68, 0.15);
+  background: #450a0a;
   color: #FCA5A5;
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  border: 1px solid rgba(239, 68, 68, 0.4);
 }
 
 .comp-icon.good {
-  background: rgba(16, 185, 129, 0.15);
+  background: #064e3b;
   color: #6EE7B7;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  border: 1px solid rgba(16, 185, 129, 0.4);
 }
 
 /* Security & Privacy Section */

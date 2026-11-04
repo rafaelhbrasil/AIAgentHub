@@ -45,10 +45,9 @@ public sealed class PermissionsController(IPermissionService permissionService) 
 [ApiController]
 [Authorize]
 [Route("api/v1/settings")]
-public sealed class SettingsController(IServerSettingsRepository settingsRepository, IAppAuthService authService) : ControllerBase
+public sealed class SettingsController(IServerSettingsRepository settingsRepository) : ControllerBase
 {
     private readonly IServerSettingsRepository _settingsRepository = settingsRepository;
-    private readonly IAppAuthService _authService = authService;
 
     public sealed record UpdateServerSettingsRequest(
         NetworkMode? NetworkMode,
@@ -99,6 +98,14 @@ public sealed class SettingsController(IServerSettingsRepository settingsReposit
         await _settingsRepository.UpdateAsync(existing, cancellationToken);
         return Ok(existing);
     }
+}
+
+[ApiController]
+[Authorize]
+[Route("api/v1/settings")]
+public sealed class RecoverySettingsController(IAppAuthService authService) : ControllerBase
+{
+    private readonly IAppAuthService _authService = authService;
 
     [HttpGet("recovery-code")]
     public async Task<IActionResult> GetRecoveryCode(CancellationToken cancellationToken)
@@ -123,26 +130,18 @@ public sealed class NetworkSettingsController : ControllerBase
     public IActionResult GetNetworkInterfaces()
     {
         var list = new List<object>();
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up))
         {
-            if (nic.OperationalStatus != OperationalStatus.Up)
-            {
-                continue;
-            }
-
             var props = nic.GetIPProperties();
-            foreach (var addr in props.UnicastAddresses)
+            foreach (var addr in props.UnicastAddresses.Where(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))
             {
-                if (addr.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                list.Add(new
                 {
-                    list.Add(new
-                    {
-                        name = nic.Name,
-                        description = nic.Description,
-                        ipAddress = addr.Address.ToString(),
-                        status = nic.OperationalStatus.ToString()
-                    });
-                }
+                    name = nic.Name,
+                    description = nic.Description,
+                    ipAddress = addr.Address.ToString(),
+                    status = nic.OperationalStatus.ToString()
+                });
             }
         }
         return Ok(list);

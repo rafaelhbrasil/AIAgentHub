@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -516,6 +517,70 @@ describe('SettingsView UI Component', () => {
           (checkboxes[1] as HTMLInputElement).click();
         });
       }
+    });
+
+    it('handles username update validations and full reset validation without password', async () => {
+      root = createRoot(container);
+      await act(async () => {
+        root?.render(
+          <ToastProvider>
+            <AuthProvider>
+              <SettingsView initialSettings={mockSettings} initialNics={[]} initialSubTab="network" />
+            </AuthProvider>
+          </ToastProvider>
+        );
+      });
+
+      expect(container.textContent).toContain('127.0.0.1 (Localhost)');
+
+      // Switch to account tab
+      const accountTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Account')
+      );
+      if (accountTabBtn) {
+        await act(async () => {
+          accountTabBtn.click();
+        });
+      }
+
+      const usernameInput = container.querySelector('#accNewUsername') as HTMLInputElement;
+      const usernameForm = usernameInput.closest('form') as HTMLFormElement;
+
+      // 1. Empty username submission
+      await act(async () => {
+        const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        nativeSetter?.call(usernameInput, '   ');
+        usernameInput.dispatchEvent(new Event('input', { bubbles: true }));
+        usernameInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await act(async () => {
+        usernameForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      });
+
+      // 2. Unchanged username submission
+      await act(async () => {
+        const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        nativeSetter?.call(usernameInput, 'admin');
+        usernameInput.dispatchEvent(new Event('input', { bubbles: true }));
+        usernameInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await act(async () => {
+        usernameForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      });
+
+      // 3. Danger zone cancel button click
+      const resetBtn = container.querySelector('#dangerZoneResetBtn') as HTMLButtonElement;
+      expect(resetBtn).not.toBeNull();
+      await act(async () => {
+        resetBtn.click();
+      });
+
+      const cancelBtn = container.querySelector('#dangerZoneCancelBtn') as HTMLButtonElement;
+      expect(cancelBtn).not.toBeNull();
+      await act(async () => {
+        cancelBtn.click();
+      });
+      expect(container.querySelector('#dangerZoneConfirmBtn')).toBeNull();
     });
   });
 });

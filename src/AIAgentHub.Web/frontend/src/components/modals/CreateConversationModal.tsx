@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../services/apiClient';
 import { ModelInfo, ProviderDto } from '../../types/provider';
 import { isProviderOperational } from '../../utils/providerSort';
+import { ProviderSelect } from '../common/ProviderSelect';
 
 interface CreateConversationModalProps {
   defaultProviderId: string;
@@ -75,6 +76,21 @@ export const CreateConversationModal: React.FC<CreateConversationModalProps> = (
     }
   };
 
+  const renderProviderSelect = () => (
+    <ProviderSelect
+      id="convProviderSelect"
+      value={providerId}
+      onChange={(val) => {
+        setProviderId(val);
+        setModelId('');
+      }}
+      availableProviders={availableProviders}
+      isLoading={isLoadingProviders}
+      onCancel={onCancel}
+      emptyStateSuffix="page first."
+    />
+  );
+
   return (
     <form onSubmit={handleSubmit}>
       <div className="form-group">
@@ -93,54 +109,7 @@ export const CreateConversationModal: React.FC<CreateConversationModalProps> = (
 
       <div className="form-group">
         <label className="form-label" htmlFor="convProviderSelect">AI Assistant Provider</label>
-        {isLoadingProviders ? (
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', padding: '6px 0' }}>
-            Loading available providers...
-          </div>
-        ) : availableProviders.length === 0 ? (
-          <div
-            style={{
-              padding: '10px 14px',
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              borderRadius: '6px',
-              color: '#f87171',
-              fontSize: '0.85rem',
-              lineHeight: 1.5,
-            }}
-          >
-            ⚠️ No operational AI providers are currently available. Please install and authenticate a provider in the{' '}
-            <a
-              href="/providers"
-              onClick={(e) => {
-                e.preventDefault();
-                onCancel();
-                window.history.pushState({}, '', '/providers');
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }}
-              style={{ color: '#60a5fa', textDecoration: 'underline', fontWeight: 600, cursor: 'pointer' }}
-            >
-              AI Providers
-            </a>{' '}
-            page first.
-          </div>
-        ) : (
-          <select
-            className="form-select"
-            id="convProviderSelect"
-            value={providerId}
-            onChange={(e) => {
-              setProviderId(e.target.value);
-              setModelId('');
-            }}
-          >
-            {availableProviders.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.displayName}
-              </option>
-            ))}
-          </select>
-        )}
+        {renderProviderSelect()}
       </div>
 
       {models.length > 0 && (

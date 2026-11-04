@@ -108,12 +108,9 @@ public sealed class NetworkModeMiddleware(RequestDelegate next, RecoveryOptions 
             }
 
             var props = nic.GetIPProperties();
-            foreach (var unicast in props.UnicastAddresses)
+            foreach (var unicast in props.UnicastAddresses.Where(u => u.Address.AddressFamily is AddressFamily.InterNetwork or AddressFamily.InterNetworkV6))
             {
-                if (unicast.Address.AddressFamily is AddressFamily.InterNetwork or AddressFamily.InterNetworkV6)
-                {
-                    allowed.Add(unicast.Address);
-                }
+                allowed.Add(unicast.Address);
             }
         }
     }

@@ -292,12 +292,10 @@ public sealed class ContentRenderingManager(IEnumerable<IContentRenderer> render
     {
         var ext = Path.GetExtension(filePath);
 
-        foreach (var renderer in _renderers)
+        var matchingRenderer = _renderers.FirstOrDefault(r => r.CanRender(ext, mimeType));
+        if (matchingRenderer != null)
         {
-            if (renderer.CanRender(ext, mimeType))
-            {
-                return await renderer.RenderAsync(filePath, content, mimeType, cancellationToken);
-            }
+            return await matchingRenderer.RenderAsync(filePath, content, mimeType, cancellationToken);
         }
 
         // Fallback for binary / unsupported files

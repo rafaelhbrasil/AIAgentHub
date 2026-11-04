@@ -50,6 +50,8 @@ public sealed class PermissionService(IPermissionRequestRepository permissionRep
     public Task<IReadOnlyList<PermissionRequest>> GetRequestsByConversationAsync(Guid conversationId, CancellationToken cancellationToken = default) => _permissionRepository.GetByConversationIdAsync(conversationId, cancellationToken);
 }
 
+#pragma warning disable S107 // Methods should not have too many parameters
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "Execution orchestrator coordinates required repositories, providers, snapshots, permissions, and realtime services.")]
 public sealed class ExecutionOrchestrator(
     IConversationRepository conversationRepository,
     IWorkspaceRepository workspaceRepository,
@@ -60,6 +62,7 @@ public sealed class ExecutionOrchestrator(
     IActiveExecutionTracker activeExecutionTracker,
     CliExecutionOptions options,
     IPromptLogger promptLogger) : IExecutionOrchestrator
+#pragma warning restore S107
 {
     private readonly IConversationRepository _conversationRepository = conversationRepository;
     private readonly IWorkspaceRepository _workspaceRepository = workspaceRepository;

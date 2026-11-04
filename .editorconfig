@@ -124,7 +124,7 @@ dotnet_style_parentheses_in_other_binary_operators = always_for_clarity
 
 ######## Accessibility ########
 
-dotnet_style_require_accessibility_modifiers = always:suggestion
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:suggestion
 
 ###########################################################
 # Naming

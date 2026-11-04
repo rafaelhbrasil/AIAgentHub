@@ -20,6 +20,60 @@ interface ProviderCardProps {
   onStatusUpdated?: (updatedProvider: ProviderDto) => void;
 }
 
+function getProviderStatusPresentation(status: string | undefined): {
+  statusText: string;
+  statusClass: string;
+  messageBg: string;
+  messageColor: string;
+} {
+  if (isDiscontinuedStatus(status)) {
+    return {
+      statusText: 'Discontinued',
+      statusClass: 'badge badge-error',
+      messageBg: 'rgba(239, 68, 68, 0.1)',
+      messageColor: '#ef4444',
+    };
+  }
+  if (isReadyStatus(status)) {
+    return {
+      statusText: 'Operational',
+      statusClass: 'badge badge-ready',
+      messageBg: 'rgba(34, 197, 94, 0.1)',
+      messageColor: '#22c55e',
+    };
+  }
+  if (isNotInstalledStatus(status)) {
+    return {
+      statusText: 'Not Installed',
+      statusClass: 'badge badge-notinstalled',
+      messageBg: 'rgba(239, 68, 68, 0.1)',
+      messageColor: '#ef4444',
+    };
+  }
+  if (isUnauthenticatedStatus(status)) {
+    return {
+      statusText: 'Not Authenticated',
+      statusClass: 'badge badge-warning',
+      messageBg: 'rgba(251, 191, 36, 0.1)',
+      messageColor: '#fbbf24',
+    };
+  }
+  if (isQuotaExceededStatus(status)) {
+    return {
+      statusText: 'Quota Exceeded',
+      statusClass: 'badge badge-error',
+      messageBg: 'rgba(239, 68, 68, 0.1)',
+      messageColor: '#ef4444',
+    };
+  }
+  return {
+    statusText: 'Unknown',
+    statusClass: 'badge',
+    messageBg: 'rgba(251, 191, 36, 0.1)',
+    messageColor: '#fbbf24',
+  };
+}
+
 export const ProviderCard: React.FC<ProviderCardProps> = ({
   provider,
   onOpenModelsModal,
@@ -36,50 +90,11 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
     setCurrentProvider(provider);
   }, [provider]);
 
-  const isDiscontinued = isDiscontinuedStatus(currentProvider.status);
-  const isReady = isReadyStatus(currentProvider.status);
   const isNotInstalled = isNotInstalledStatus(currentProvider.status);
   const isUnauthenticated = isUnauthenticatedStatus(currentProvider.status);
-  const isQuotaExceeded = isQuotaExceededStatus(currentProvider.status);
-
-  let statusText = 'Unknown';
-  let statusClass = 'badge';
-
-  if (isDiscontinued) {
-    statusText = 'Discontinued';
-    statusClass = 'badge badge-error';
-  } else if (isReady) {
-    statusText = 'Operational';
-    statusClass = 'badge badge-ready';
-  } else if (isNotInstalled) {
-    statusText = 'Not Installed';
-    statusClass = 'badge badge-notinstalled';
-  } else if (isUnauthenticated) {
-    statusText = 'Not Authenticated';
-    statusClass = 'badge badge-warning';
-  } else if (isQuotaExceeded) {
-    statusText = 'Quota Exceeded';
-    statusClass = 'badge badge-error';
-  }
-
   const message = currentProvider.message || '';
-  const messageBg =
-    isDiscontinued || isQuotaExceeded
-      ? 'rgba(239, 68, 68, 0.1)'
-      : isReady
-      ? 'rgba(34, 197, 94, 0.1)'
-      : isNotInstalled
-      ? 'rgba(239, 68, 68, 0.1)'
-      : 'rgba(251, 191, 36, 0.1)';
-
-  const messageColor =
-    isDiscontinued || isQuotaExceeded
-      ? '#ef4444'
-      : isReady
-      ? '#22c55e'
-      : isNotInstalled
-      ? '#ef4444'
-      : '#fbbf24';
+  const { statusText, statusClass, messageBg, messageColor } =
+    getProviderStatusPresentation(currentProvider.status);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);

@@ -1,4 +1,7 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { ChatInputBar } from '../src/components/workspaces/ChatInputBar';
 import { DiffControlsBar } from '../src/components/modals/diff/DiffControlsBar';
@@ -8,6 +11,12 @@ import { FileChangeDto, DiffChangeType } from '../src/types/diff';
 import { WorkspaceDto } from '../src/types/workspace';
 import { ConversationDetailDto } from '../src/types/conversation';
 import { ChangeHunk } from '../src/components/modals/diff/diffViewerUtils';
+
+const setNativeTextareaValue = (textarea: HTMLTextAreaElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  setter?.call(textarea, value);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+};
 
 describe('ChatInputBar & DiffControlsBar & StudioHeader', () => {
   describe('ChatInputBar', () => {
@@ -35,6 +44,147 @@ describe('ChatInputBar & DiffControlsBar & StudioHeader', () => {
 
       expect(html).toContain('id="abortBtn"');
       expect(html).not.toContain('id="sendPromptBtn"');
+    });
+
+    it('interactively handles typing, sending via click and Enter key, and abort button', async () => {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+      delete (window as any).ontouchstart;
+      delete (Object.getPrototypeOf(window) as any).ontouchstart;
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      const onSend = vi.fn();
+      const onAbort = vi.fn();
+
+      await act(async () => {
+        root.render(
+          <ChatInputBar
+            onSend={onSend}
+            isStreaming={false}
+            onAbort={onAbort}
+            workspaceFiles={['src/index.ts', 'src/app.tsx']}
+          />
+        );
+      });
+
+      const textarea = container.querySelector('#chatInput') as HTMLTextAreaElement;
+      expect(textarea).not.toBeNull();
+
+      // Type message
+      await act(async () => {
+        setNativeTextareaValue(textarea, 'Refactor database');
+      });
+
+      // Click Send button
+      const sendBtn = container.querySelector('#sendPromptBtn') as HTMLButtonElement;
+      expect(sendBtn).not.toBeNull();
+      await act(async () => {
+        sendBtn.click();
+      });
+
+      expect(onSend).toHaveBeenCalledWith('Refactor database');
+
+      // Test trigger autocomplete with /
+      await act(async () => {
+        setNativeTextareaValue(textarea, '/test');
+      });
+
+      // Press Enter to send
+      await act(async () => {
+        setNativeTextareaValue(textarea, 'Another prompt');
+      });
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+
+      expect(onSend).toHaveBeenCalledWith('Another prompt');
+
+      // Re-render in streaming mode and click Abort
+      await act(async () => {
+        root.render(
+          <ChatInputBar
+            onSend={onSend}
+            isStreaming={true}
+            onAbort={onAbort}
+          />
+        );
+      });
+
+      const abortBtn = container.querySelector('#abortBtn') as HTMLButtonElement;
+      expect(abortBtn).not.toBeNull();
+      await act(async () => {
+        abortBtn.click();
+      });
+
+      expect(onAbort).toHaveBeenCalled();
+
+      act(() => root.unmount());
+      container.remove();
+    });
+
+    it('handles autocomplete keyboard navigation, selection, and mobile behavior', async () => {
+      window.HTMLElement.prototype.scrollIntoView = vi.fn();
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+      delete (window as any).ontouchstart;
+      delete (Object.getPrototypeOf(window) as any).ontouchstart;
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      const onSend = vi.fn();
+
+      await act(async () => {
+        root.render(
+          <ChatInputBar
+            onSend={onSend}
+            isStreaming={false}
+            onAbort={vi.fn()}
+            workspaceFiles={['src/index.ts', 'src/app.tsx']}
+          />
+        );
+      });
+
+      const textarea = container.querySelector('#chatInput') as HTMLTextAreaElement;
+
+      // Trigger file autocomplete with @
+      await act(async () => {
+        setNativeTextareaValue(textarea, '@');
+      });
+
+      // Press ArrowDown and ArrowUp
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      });
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      });
+
+      // Press Escape to close autocomplete
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+
+      // Trigger @ again and select with Tab
+      await act(async () => {
+        setNativeTextareaValue(textarea, '@app');
+      });
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      });
+
+      // Test mobile device Enter does not send
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 500 });
+      await act(async () => {
+        setNativeTextareaValue(textarea, 'mobile message');
+      });
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      expect(onSend).not.toHaveBeenCalled();
+
+      act(() => root.unmount());
+      container.remove();
     });
   });
 

@@ -12,6 +12,16 @@ interface ChatMessageListProps {
   status?: number;
 }
 
+function renderStreamingBodyHtml(streamingContent: string | undefined, heartbeatMessages: string[] | undefined): string {
+  if (streamingContent) {
+    return formatMessageContent(streamingContent);
+  }
+  if (heartbeatMessages && heartbeatMessages.length > 0) {
+    return heartbeatMessages.map((m) => `<div style="margin-bottom: 4px;"><em>⏳ ${escapeHtml(m)}</em></div>`).join('');
+  }
+  return '<em>Thinking...</em>';
+}
+
 export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   messages,
   providerId,
@@ -145,11 +155,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
             className="message-body markdown-rendered"
             id="streamingBody"
             dangerouslySetInnerHTML={{
-              __html: streamingContent
-                ? formatMessageContent(streamingContent)
-                : heartbeatMessages && heartbeatMessages.length > 0
-                  ? heartbeatMessages.map((m) => `<div style="margin-bottom: 4px;"><em>⏳ ${escapeHtml(m)}</em></div>`).join('')
-                  : '<em>Thinking...</em>',
+              __html: renderStreamingBodyHtml(streamingContent, heartbeatMessages),
             }}
           />
         </div>

@@ -12,6 +12,13 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_STORAGE_KEY = 'aiagenthub_theme';
 
+function resolveEffectiveTheme(theme: ThemeMode, systemDark: boolean): 'light' | 'dark' {
+  if (theme === 'system') {
+    return systemDark ? 'dark' : 'light';
+  }
+  return theme;
+}
+
 export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode | null;
@@ -33,7 +40,7 @@ export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode
     return () => mediaQuery.removeEventListener('change', handler);
   }, []);
 
-  const effectiveTheme: 'light' | 'dark' = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
+  const effectiveTheme = resolveEffectiveTheme(theme, systemDark);
 
   useEffect(() => {
     const root = document.documentElement;
