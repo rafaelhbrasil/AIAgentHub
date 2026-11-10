@@ -7,7 +7,7 @@
           <Format>opencover</Format>
           <Exclude>[*Test*]*,[*]*.Migrations.*,[*]*AgentHubDbContextModelSnapshot*,[*]AIAgentHub.Web.Program</Exclude>
           <ExcludeByFile>**/Migrations/**/*.cs,**/obj/**/*.cs,**/AIAgentHub.Web/Program.cs</ExcludeByFile>
-          <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
         </Configuration>
       </DataCollector>
     </DataCollectors>

@@ -383,5 +383,5 @@ coverage/
 TestResults/
 *.trx
 coverage.opencover.xml
-sonarscan.bat
+sonar.local.bat
 
