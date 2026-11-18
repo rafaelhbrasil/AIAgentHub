@@ -16,16 +16,16 @@ public sealed class FileChangeServiceTests
         var diffEngine = Substitute.For<IDiffEngine>();
 
         _ = diffEngine.CalculateTextDiff(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>())
-            .Returns(new DiffResult("src/Program.cs", false, true, 1, 0, new List<DiffLine>(), new List<SideBySideLine>()));
+            .Returns(new DiffResult("src/Program.cs", false, true, 1, 0, [], []));
         _ = diffEngine.CalculateImageDiff(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>())
-            .Returns(new DiffResult("logo.png", true, true, 0, 0, new List<DiffLine>(), new List<SideBySideLine>()));
+            .Returns(new DiffResult("logo.png", true, true, 0, 0, [], []));
 
         var service = new FileChangeService(changeRepo, snapshotSvc, diffEngine);
 
         var convId = Guid.NewGuid();
         var change = FileChange.Create(convId, "src/Program.cs", FileChangeType.Modified);
         _ = changeRepo.GetByIdAsync(change.Id, Arg.Any<CancellationToken>()).Returns(change);
-        _ = changeRepo.GetByConversationIdAsync(convId, Arg.Any<CancellationToken>()).Returns(new List<FileChange> { change });
+        _ = changeRepo.GetByConversationIdAsync(convId, Arg.Any<CancellationToken>()).Returns([change]);
 
         var changes = await service.GetChangesAsync(convId);
         _ = Assert.Single(changes);

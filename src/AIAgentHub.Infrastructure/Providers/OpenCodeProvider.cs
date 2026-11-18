@@ -56,7 +56,7 @@ public sealed class OpenCodeProvider(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
-            var result = await RunCommandAsync(exePath, "session list --format json -n 20", workspacePath, timeoutCts.Token, "OpenCode — Session List");
+            var result = await RunCommandAsync(exePath, "session list --format json -n 20", workspacePath, "OpenCode — Session List", timeoutCts.Token);
             var output = result.Output;
 
             if (string.IsNullOrWhiteSpace(output)) return null;
@@ -218,6 +218,10 @@ public sealed class OpenCodeProvider(
                 File.WriteAllText(file, desiredContent, System.Text.Encoding.UTF8);
             }
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort seeding of OpenCode agent defaults; ignore if ~/.config is read-only.
+            System.Diagnostics.Trace.TraceWarning("Skipping OpenCode agent config seeding: {0}", ex.Message);
+        }
     }
 }

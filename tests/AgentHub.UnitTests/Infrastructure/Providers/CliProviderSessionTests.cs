@@ -11,7 +11,7 @@ using NSubstitute;
 
 namespace AgentHub.UnitTests.Infrastructure.Providers;
 
-public sealed class CliProviderSessionTests
+public sealed partial class CliProviderSessionTests
 {
     private readonly IOptions<CliExecutionOptions> _options = Options.Create(new CliExecutionOptions { Headless = true });
     private readonly IPromptLogger _promptLogger = Substitute.For<IPromptLogger>();
@@ -34,7 +34,7 @@ public sealed class CliProviderSessionTests
         )).Do(callInfo =>
         {
             var args = callInfo.ArgAt<string>(2);
-            var logMatch = Regex.Match(args, @"--log-file\s+""([^""]+)""");
+            var logMatch = LogFileRegex().Match(args);
             if (logMatch.Success)
             {
                 var logPath = logMatch.Groups[1].Value;
@@ -242,4 +242,7 @@ public sealed class CliProviderSessionTests
         Assert.StartsWith("exec --dangerously-bypass-approvals-and-sandbox", args);
         Assert.DoesNotContain("resume", args);
     }
+
+    [GeneratedRegex(@"--log-file\s+""([^""]+)""")]
+    private static partial Regex LogFileRegex();
 }

@@ -291,15 +291,15 @@ public sealed class GitHubCopilotProviderTests
             Arg.Any<string>(),
             Arg.Any<string>(),
             Arg.Any<string?>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string?>()
+            Arg.Any<string?>(),
+            Arg.Any<CancellationToken>()
         ).Returns(Task.FromResult(new ProcessCommandResult(0, "pong", "")));
 
         var provider = new GitHubCopilotProvider(_options, _promptLogger, executor);
-        var result = await InvokeRunTestCommandAsync(provider, "copilot");
+        var (success, errorMessage) = await InvokeRunTestCommandAsync(provider, "copilot");
 
-        Assert.True(result.Success);
-        Assert.Null(result.ErrorMessage);
+        Assert.True(success);
+        Assert.Null(errorMessage);
     }
 
     [Theory]
@@ -314,15 +314,15 @@ public sealed class GitHubCopilotProviderTests
             Arg.Any<string>(),
             Arg.Any<string>(),
             Arg.Any<string?>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string?>()
+            Arg.Any<string?>(),
+            Arg.Any<CancellationToken>()
         ).Returns(Task.FromResult(new ProcessCommandResult(1, "", errorOutput)));
 
         var provider = new GitHubCopilotProvider(_options, _promptLogger, executor);
-        var result = await InvokeRunTestCommandAsync(provider, "copilot");
+        var (success, errorMessage) = await InvokeRunTestCommandAsync(provider, "copilot");
 
-        Assert.False(result.Success);
-        Assert.NotNull(result.ErrorMessage);
+        Assert.False(success);
+        Assert.NotNull(errorMessage);
     }
 
     [Fact]
@@ -333,15 +333,15 @@ public sealed class GitHubCopilotProviderTests
             Arg.Any<string>(),
             Arg.Any<string>(),
             Arg.Any<string?>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string?>()
+            Arg.Any<string?>(),
+            Arg.Any<CancellationToken>()
         ).Returns<Task<ProcessCommandResult>>(_ => throw new InvalidOperationException("Process crashed"));
 
         var provider = new GitHubCopilotProvider(_options, _promptLogger, executor);
-        var result = await InvokeRunTestCommandAsync(provider, "copilot");
+        var (success, errorMessage) = await InvokeRunTestCommandAsync(provider, "copilot");
 
-        Assert.False(result.Success);
-        Assert.Contains("Process crashed", result.ErrorMessage);
+        Assert.False(success);
+        Assert.Contains("Process crashed", errorMessage);
     }
 
     [Fact]

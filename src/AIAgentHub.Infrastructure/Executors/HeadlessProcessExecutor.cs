@@ -180,8 +180,8 @@ public class HeadlessProcessExecutor : ProcessExecutorBase
         string executable,
         string arguments,
         string? workingDirectory = null,
-        CancellationToken cancellationToken = default,
-        string? operationTitle = null)
+        string? operationTitle = null,
+        CancellationToken cancellationToken = default)
     {
         var exePath = ResolveExecutablePath(executable);
         if (OperatingSystem.IsWindows() && exePath.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))

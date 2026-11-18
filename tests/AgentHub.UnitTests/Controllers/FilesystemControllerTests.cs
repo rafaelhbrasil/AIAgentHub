@@ -138,7 +138,7 @@ public sealed class FilesystemControllerTests
         var (sut, _, _, _) = CreateSut();
         var result = await sut.GetDrives(CancellationToken.None);
         var ok = Assert.IsType<OkObjectResult>(result);
-        var drives = Assert.IsAssignableFrom<IReadOnlyList<DriveItem>>(ok.Value);
+        var drives = Assert.IsType<IReadOnlyList<DriveItem>>(ok.Value, exactMatch: false);
         _ = Assert.Single(drives);
     }
 

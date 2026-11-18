@@ -32,7 +32,7 @@ public sealed class GitHubCopilotProvider(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
-            var result = await RunCommandAsync(exePath, "-p \"ping\" --allow-all-tools", null, timeoutCts.Token, "GitHub Copilot — Auth Check");
+            var result = await RunCommandAsync(exePath, "-p \"ping\" --allow-all-tools", null, "GitHub Copilot — Auth Check", timeoutCts.Token);
             var combined = $"{result.Output} {result.Error}".Trim();
 
             var isUnauthenticated = combined.Contains("no authentication information found", StringComparison.OrdinalIgnoreCase) ||
@@ -49,12 +49,9 @@ public sealed class GitHubCopilotProvider(
                 return new TestCommandResult(false, failureMsg);
             }
 
-            if (result.ExitCode != 0 && (combined.Contains("error", StringComparison.OrdinalIgnoreCase) || combined.Contains("unauthorized", StringComparison.OrdinalIgnoreCase)))
-            {
-                return new TestCommandResult(false, combined);
-            }
-
-            return new TestCommandResult(true, null);
+            return result.ExitCode != 0 && (combined.Contains("error", StringComparison.OrdinalIgnoreCase) || combined.Contains("unauthorized", StringComparison.OrdinalIgnoreCase))
+                ? new TestCommandResult(false, combined)
+                : new TestCommandResult(true, null);
         }
         catch (Exception ex)
         {
@@ -116,7 +113,7 @@ public sealed class GitHubCopilotProvider(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
 
-            var result = await RunCommandAsync(exePath, "help config", null, timeoutCts.Token, "GitHub Copilot — List Models");
+            var result = await RunCommandAsync(exePath, "help config", null, "GitHub Copilot — List Models", timeoutCts.Token);
             if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Output))
             {
                 return CreateDefaultModelList();

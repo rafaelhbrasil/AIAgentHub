@@ -127,7 +127,7 @@ public sealed class CliProviderHeadlessTests
         var executor = new HeadlessProcessExecutor();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-        var result = await executor.RunCommandAsync("dotnet", "--version", null, cts.Token, "Test — Version");
+        var result = await executor.RunCommandAsync("dotnet", "--version", null, "Test — Version", cts.Token);
 
         Assert.Equal(0, result.ExitCode);
         Assert.NotEmpty(result.Output.Trim());
@@ -139,7 +139,7 @@ public sealed class CliProviderHeadlessTests
         var executor = new HeadedProcessExecutor();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
-        var result = await executor.RunCommandAsync("dotnet", "--version", null, cts.Token, "Test — Version");
+        var result = await executor.RunCommandAsync("dotnet", "--version", null, "Test — Version", cts.Token);
 
         Assert.Equal(0, result.ExitCode);
         Assert.NotEmpty(result.Output.Trim());

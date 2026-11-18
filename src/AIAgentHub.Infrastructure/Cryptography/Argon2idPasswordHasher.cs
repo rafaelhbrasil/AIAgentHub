@@ -58,8 +58,7 @@ public sealed class Argon2idPasswordHasher : IPasswordHasher
 
         var plainCode = sb.ToString();
         var normalized = plainCode.Replace("-", "").Trim().ToUpperInvariant();
-        using var sha = SHA256.Create();
-        var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(normalized));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
 
         return (Convert.ToBase64String(hash), plainCode);
     }
@@ -74,8 +73,7 @@ public sealed class Argon2idPasswordHasher : IPasswordHasher
         try
         {
             var normalized = plainCode.Replace("-", "").Trim().ToUpperInvariant();
-            using var sha = SHA256.Create();
-            var actualHash = sha.ComputeHash(Encoding.UTF8.GetBytes(normalized));
+            var actualHash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
             var expectedHash = Convert.FromBase64String(hashBase64);
 
             return CryptographicOperations.FixedTimeEquals(expectedHash, actualHash);

@@ -4,8 +4,8 @@ namespace AgentHub.UnitTests.Domain.Common;
 
 public sealed class EntityTests
 {
-    private class TestEntity : Entity { }
-    private class TestAggregateRoot : AggregateRoot { }
+    private sealed class TestEntity : Entity { }
+    private sealed class TestAggregateRoot : AggregateRoot { }
 
     [Fact]
     public void Entity_And_AggregateRoot_ShouldInitializeWithGuid()

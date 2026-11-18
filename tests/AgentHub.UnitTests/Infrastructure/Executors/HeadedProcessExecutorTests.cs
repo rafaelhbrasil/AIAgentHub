@@ -162,7 +162,7 @@ public sealed class HeadedProcessExecutorTests
         var executor = new HeadedProcessExecutor();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
-        var result = await executor.RunCommandAsync("cmd.exe", $"/c echo {prompt}", null, cts.Token, "Test — Echo");
+        var result = await executor.RunCommandAsync("cmd.exe", $"/c echo {prompt}", null, "Test — Echo", cts.Token);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains(prompt, result.Output);

@@ -11,7 +11,7 @@ public sealed class GitCliServiceTests
     {
         public Func<string, string, string?, ProcessCommandResult>? OnRunCommand { get; set; }
 
-        public Task<ProcessCommandResult> RunCommandAsync(string executable, string arguments, string? workingDirectory = null, CancellationToken cancellationToken = default, string? operationTitle = null)
+        public Task<ProcessCommandResult> RunCommandAsync(string executable, string arguments, string? workingDirectory = null, string? operationTitle = null, CancellationToken cancellationToken = default)
         {
             var res = OnRunCommand != null
                 ? OnRunCommand(executable, arguments, workingDirectory)
@@ -311,11 +311,9 @@ public sealed class GitCliServiceTests
         {
             OnRunCommand = (exe, args, dir) =>
             {
-                if (args.Contains(":asset.bin", StringComparison.Ordinal))
-                {
-                    return new ProcessCommandResult(0, "header\0binarydata", "");
-                }
-                return new ProcessCommandResult(1, "", "not found");
+                return args.Contains(":asset.bin", StringComparison.Ordinal)
+                    ? new ProcessCommandResult(0, "header\0binarydata", "")
+                    : new ProcessCommandResult(1, "", "not found");
             }
         };
 
@@ -395,11 +393,9 @@ public sealed class GitCliServiceTests
             OnRunCommand = (exe, args, dir) =>
             {
                 executedArgs.Add(args);
-                if (args.StartsWith("restore --staged", StringComparison.Ordinal) && args.Contains("could-fail", StringComparison.Ordinal))
-                {
-                    return new ProcessCommandResult(1, "", "fatal: could not resolve 'HEAD'");
-                }
-                return new ProcessCommandResult(0, "", "");
+                return args.StartsWith("restore --staged", StringComparison.Ordinal) && args.Contains("could-fail", StringComparison.Ordinal)
+                    ? new ProcessCommandResult(1, "", "fatal: could not resolve 'HEAD'")
+                    : new ProcessCommandResult(0, "", "");
             }
         };
 

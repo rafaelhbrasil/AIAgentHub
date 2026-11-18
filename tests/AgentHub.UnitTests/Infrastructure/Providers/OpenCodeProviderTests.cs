@@ -194,8 +194,8 @@ public sealed class OpenCodeProviderTests
             Arg.Any<string>(),
             Arg.Is<string>(s => s.Contains("session list")),
             Arg.Any<string>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string>()
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>()
         ).Returns(Task.FromResult(new ProcessCommandResult(0, jsonOutput, "")));
 
         var provider = new OpenCodeProvider(_options, _promptLogger, executor);

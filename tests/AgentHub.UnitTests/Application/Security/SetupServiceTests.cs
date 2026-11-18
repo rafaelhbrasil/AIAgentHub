@@ -36,7 +36,7 @@ public sealed class SetupServiceTests
         public (string HashBase64, string SaltBase64) HashPassword(string password) => ("hash", "salt");
         public bool VerifyPassword(string password, string hashBase64, string saltBase64) => true;
         public (string HashBase64, string PlainCode) GenerateRecoveryCode() => ("RECOVERY_HASH", "AAAA-BBBB-CCCC-DDDD");
-        public bool VerifyRecoveryCode(string plainCode, string hashBase64) => plainCode.Replace("-", "").ToUpperInvariant() == "AAAABBBBCCCCDDDD" && hashBase64 == "RECOVERY_HASH";
+        public bool VerifyRecoveryCode(string plainCode, string hashBase64) => string.Equals(plainCode.Replace("-", ""), "AAAABBBBCCCCDDDD", StringComparison.OrdinalIgnoreCase) && hashBase64 == "RECOVERY_HASH";
     }
 
     [Fact]
@@ -84,6 +84,36 @@ public sealed class SetupServiceTests
         Assert.True(result);
         Assert.Null(await userRepo.GetAdminAsync());
         Assert.False(settingsRepo.Settings.IsSetupCompleted);
+    }
+
+    [Fact]
+    public async Task SetupService_Initialize_Status_And_ValidateRecoveryCode_CoverAllBranches()
+    {
+        var userRepo = new FakeUserRepo();
+        var settingsRepo = new FakeSettingsRepo();
+        var hasher = new FakePasswordHasher();
+        var resetter = new TestDatabaseResetter();
+        var service = new SetupService(settingsRepo, userRepo, hasher, resetter);
+
+        Assert.False(await service.IsSetupCompletedAsync());
+        Assert.False(await service.ValidateRecoveryCodeAsync("AAAA-BBBB-CCCC-DDDD"));
+
+        Assert.False((await service.InitializeAdminAsync(" ", "secret1", "secret1")).Success);
+        Assert.False((await service.InitializeAdminAsync("admin", "123", "123")).Success);
+        Assert.False((await service.InitializeAdminAsync("admin", "secret1", "secret2")).Success);
+
+        var ok = await service.InitializeAdminAsync("admin", "secret1", "secret1");
+        Assert.True(ok.Success);
+        Assert.Equal("AAAA-BBBB-CCCC-DDDD", ok.RecoveryCode);
+        Assert.True(await service.IsSetupCompletedAsync());
+        Assert.True(await service.ValidateRecoveryCodeAsync("AAAA-BBBB-CCCC-DDDD"));
+
+        // Second init fails when already completed
+        Assert.False((await service.InitializeAdminAsync("admin2", "secret1", "secret1")).Success);
+
+        // Reset with null code wipes admin unconditionally
+        Assert.True(await service.ResetToSetupModeAsync(null));
+        Assert.False(await service.IsSetupCompletedAsync());
     }
 
     private sealed class TestDatabaseResetter : IDatabaseResetter

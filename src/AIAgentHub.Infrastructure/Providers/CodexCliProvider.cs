@@ -312,7 +312,7 @@ public sealed class CodexCliProvider(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(25));
 
-            var result = await RunCommandAsync(exePath, "debug models", null, timeoutCts.Token, "OpenAI Codex — List Models");
+            var result = await RunCommandAsync(exePath, "debug models", null, "OpenAI Codex — List Models", timeoutCts.Token);
             if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Output))
             {
                 return CreateDefaultModelList();

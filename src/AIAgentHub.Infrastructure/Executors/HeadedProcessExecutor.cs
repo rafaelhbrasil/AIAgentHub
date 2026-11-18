@@ -13,8 +13,8 @@ public class HeadedProcessExecutor : ProcessExecutorBase
         string executable,
         string arguments,
         string? workingDirectory = null,
-        CancellationToken cancellationToken = default,
-        string? operationTitle = null)
+        string? operationTitle = null,
+        CancellationToken cancellationToken = default)
     {
         var exePath = ResolveExecutablePath(executable);
         var isWindows = OperatingSystem.IsWindows();
@@ -181,7 +181,7 @@ public class HeadedProcessExecutor : ProcessExecutorBase
                 {
                     _ = fs.Seek(lastReadPosition, SeekOrigin.Begin);
                     var buffer = new byte[fs.Length - lastReadPosition];
-                    var bytesRead = await fs.ReadAsync(buffer, 0, buffer.Length, CancellationToken.None).ConfigureAwait(false);
+                    var bytesRead = await fs.ReadAsync(buffer.AsMemory(), CancellationToken.None).ConfigureAwait(false);
                     if (bytesRead > 0)
                     {
                         var text = Encoding.UTF8.GetString(buffer, 0, bytesRead);
@@ -271,18 +271,14 @@ public class HeadedProcessExecutor : ProcessExecutorBase
             {
                 return $"\r\nWrite-Host \"`n=== [AI Agent Hub] {banner} ===\" -ForegroundColor Green; Write-Host 'Window will close in {autoCloseDelay}s...' -ForegroundColor DarkGray; Start-Sleep -Seconds {autoCloseDelay}; [System.Environment]::Exit($exitCode)\r\n";
             }
-            if (autoCloseDelay == 0)
-            {
-                return $"\r\nWrite-Host \"`n=== [AI Agent Hub] {banner} ===\" -ForegroundColor Green; [System.Environment]::Exit($exitCode)\r\n";
-            }
-            return $"\r\nWrite-Host \"`n=== [AI Agent Hub] {banner} ===\" -ForegroundColor Green\r\n";
+            return autoCloseDelay == 0
+                ? $"\r\nWrite-Host \"`n=== [AI Agent Hub] {banner} ===\" -ForegroundColor Green; [System.Environment]::Exit($exitCode)\r\n"
+                : $"\r\nWrite-Host \"`n=== [AI Agent Hub] {banner} ===\" -ForegroundColor Green\r\n";
         }
 
-        if (autoCloseDelay > 0)
-        {
-            return $"\necho -e \"\\n=== [AI Agent Hub] {banner} ===\"\necho \"Window will close in {autoCloseDelay}s...\"\nsleep {autoCloseDelay}\nexit $EXIT_CODE\n";
-        }
-        return $"\necho -e \"\\n=== [AI Agent Hub] {banner} ===\"\nexit $EXIT_CODE\n";
+        return autoCloseDelay > 0
+            ? $"\necho -e \"\\n=== [AI Agent Hub] {banner} ===\"\necho \"Window will close in {autoCloseDelay}s...\"\nsleep {autoCloseDelay}\nexit $EXIT_CODE\n"
+            : $"\necho -e \"\\n=== [AI Agent Hub] {banner} ===\"\nexit $EXIT_CODE\n";
     }
 
     private static string BuildWindowsRunnerScript(string exePath, string arguments, string logFilePath, string autoCloseScript)
@@ -374,7 +370,7 @@ public class HeadedProcessExecutor : ProcessExecutorBase
             {
                 _ = fs.Seek(lastReadPosition, SeekOrigin.Begin);
                 var buffer = new byte[fs.Length - lastReadPosition];
-                var bytesRead = await fs.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false);
+                var bytesRead = await fs.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
                 if (bytesRead > 0)
                 {
                     lastReadPosition += bytesRead;

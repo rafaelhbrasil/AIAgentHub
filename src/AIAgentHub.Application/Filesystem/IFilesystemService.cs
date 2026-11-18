@@ -12,20 +12,20 @@ public sealed record ZipArchiveResult(int TotalFiles, IReadOnlyList<string> Fail
 
 public interface IFilesystemService
 {
-    public Task<IReadOnlyList<DriveItem>> GetDrivesAsync(CancellationToken cancellationToken = default);
-    public Task<DirectoryBrowseResult> BrowseDirectoryAsync(string? path, CancellationToken cancellationToken = default);
-    public Task<TreeNodeItem> GetWorkspaceTreeAsync(string workspacePath, IReadOnlyList<string>? ignoredPatterns = null, CancellationToken cancellationToken = default);
-    public Task<byte[]> ReadFileBytesAsync(string fullPath, CancellationToken cancellationToken = default);
-    public Task<string> ReadFileTextAsync(string fullPath, CancellationToken cancellationToken = default);
-    public Task WriteFileTextAsync(string fullPath, string content, CancellationToken cancellationToken = default);
-    public Task WriteFileBytesAsync(string fullPath, byte[] content, CancellationToken cancellationToken = default);
-    public Task CreateFileAsync(string fullPath, string? content = null, CancellationToken cancellationToken = default);
-    public Task CreateDirectoryAsync(string fullPath, CancellationToken cancellationToken = default);
-    public Task RenameItemAsync(string oldFullPath, string newFullPath, CancellationToken cancellationToken = default);
-    public Task DeleteItemAsync(string fullPath, CancellationToken cancellationToken = default);
-    public Task MoveItemAsync(string sourceFullPath, string destinationDirectoryFullPath, CancellationToken cancellationToken = default);
-    public Task<ZipArchiveResult> WriteZipArchiveAsync(string directoryPath, Stream outputStream, IReadOnlyList<string>? ignoredPatterns = null, CancellationToken cancellationToken = default);
-    public bool FileExists(string fullPath);
-    public bool DirectoryExists(string fullPath);
-    public string SuggestWorkspaceName(string path);
+    Task<IReadOnlyList<DriveItem>> GetDrivesAsync(CancellationToken cancellationToken = default);
+    Task<DirectoryBrowseResult> BrowseDirectoryAsync(string? path, CancellationToken cancellationToken = default);
+    Task<TreeNodeItem> GetWorkspaceTreeAsync(string workspacePath, IReadOnlyList<string>? ignoredPatterns = null, CancellationToken cancellationToken = default);
+    Task<byte[]> ReadFileBytesAsync(string fullPath, CancellationToken cancellationToken = default);
+    Task<string> ReadFileTextAsync(string fullPath, CancellationToken cancellationToken = default);
+    Task WriteFileTextAsync(string fullPath, string content, CancellationToken cancellationToken = default);
+    Task WriteFileBytesAsync(string fullPath, byte[] content, CancellationToken cancellationToken = default);
+    Task CreateFileAsync(string fullPath, string? content = null, CancellationToken cancellationToken = default);
+    Task CreateDirectoryAsync(string fullPath, CancellationToken cancellationToken = default);
+    Task RenameItemAsync(string oldFullPath, string newFullPath, CancellationToken cancellationToken = default);
+    Task DeleteItemAsync(string fullPath, CancellationToken cancellationToken = default);
+    Task MoveItemAsync(string sourceFullPath, string destinationDirectoryFullPath, CancellationToken cancellationToken = default);
+    Task<ZipArchiveResult> WriteZipArchiveAsync(string directoryPath, Stream outputStream, IReadOnlyList<string>? ignoredPatterns = null, CancellationToken cancellationToken = default);
+    bool FileExists(string fullPath);
+    bool DirectoryExists(string fullPath);
+    string SuggestWorkspaceName(string path);
 }

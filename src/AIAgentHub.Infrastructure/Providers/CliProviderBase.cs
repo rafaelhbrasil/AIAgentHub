@@ -230,32 +230,20 @@ public abstract class CliProviderBase(
         }
     }
 
-    protected virtual bool IsQuotaError(string? error)
-    {
-        if (string.IsNullOrEmpty(error))
-        {
-            return false;
-        }
+    protected virtual bool IsQuotaError(string? error) =>
+        !string.IsNullOrEmpty(error) &&
+        (error.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
+         error.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
+         error.Contains("too many requests", StringComparison.OrdinalIgnoreCase) ||
+         error.Contains("429", StringComparison.Ordinal));
 
-        return error.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
-               error.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
-               error.Contains("too many requests", StringComparison.OrdinalIgnoreCase) ||
-               error.Contains("429", StringComparison.Ordinal);
-    }
-
-    protected virtual bool IsAuthError(string? error)
-    {
-        if (string.IsNullOrEmpty(error))
-        {
-            return false;
-        }
-
-        return error.Contains("auth", StringComparison.OrdinalIgnoreCase) ||
-               error.Contains("login", StringComparison.OrdinalIgnoreCase) ||
-               error.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) ||
-               error.Contains("401", StringComparison.Ordinal) ||
-               error.Contains("credential", StringComparison.OrdinalIgnoreCase);
-    }
+    protected virtual bool IsAuthError(string? error) =>
+        !string.IsNullOrEmpty(error) &&
+        (error.Contains("auth", StringComparison.OrdinalIgnoreCase) ||
+         error.Contains("login", StringComparison.OrdinalIgnoreCase) ||
+         error.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) ||
+         error.Contains("401", StringComparison.Ordinal) ||
+         error.Contains("credential", StringComparison.OrdinalIgnoreCase));
 
     protected virtual DateTimeOffset? ParseQuotaResetTime(string error)
     {
@@ -293,7 +281,7 @@ public abstract class CliProviderBase(
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
 
-                var result = await RunCommandAsync(exePath, arguments, null, timeoutCts.Token, $"{DisplayName} — List Models");
+                var result = await RunCommandAsync(exePath, arguments, null, $"{DisplayName} — List Models", timeoutCts.Token);
                 var output = result.Output;
 
                 var lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
@@ -447,29 +435,24 @@ public abstract class CliProviderBase(
     public static bool IsDefaultModel(string? value) =>
         string.IsNullOrWhiteSpace(value) || value.Trim().Equals("default", StringComparison.OrdinalIgnoreCase);
 
-    protected static string FormatFlag(string flag, string? value, bool skipDefaultModel = false)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return string.Empty;
-        }
-
-        return skipDefaultModel && IsDefaultModel(value) ? string.Empty : $" {flag} \"{value.Replace("\"", "\\\"")}\"";
-    }
+    protected static string FormatFlag(string flag, string? value, bool skipDefaultModel = false) =>
+        string.IsNullOrWhiteSpace(value) || (skipDefaultModel && IsDefaultModel(value))
+            ? string.Empty
+            : $" {flag} \"{value.Replace("\"", "\\\"")}\"";
 
     protected virtual async Task<ProcessCommandResult> RunCommandAsync(
         string executable,
         string arguments,
         string? workingDirectory,
-        CancellationToken cancellationToken,
-        string? operationTitle = null)
+        string? operationTitle = null,
+        CancellationToken cancellationToken = default)
     {
         var result = await _processExecutor.RunCommandAsync(
             executable,
             arguments,
             workingDirectory,
-            cancellationToken,
-            operationTitle);
+            operationTitle,
+            cancellationToken);
 
         _promptLogger.LogCommandResult(
             DisplayName,
@@ -489,7 +472,7 @@ public abstract class CliProviderBase(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
-            var result = await RunCommandAsync(exePath, "--version", null, timeoutCts.Token, $"{DisplayName} — Version Check");
+            var result = await RunCommandAsync(exePath, "--version", null, $"{DisplayName} — Version Check", timeoutCts.Token);
             return result.Output.Trim();
         }
         catch

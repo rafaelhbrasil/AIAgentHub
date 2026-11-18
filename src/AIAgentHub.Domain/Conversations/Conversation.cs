@@ -178,10 +178,7 @@ public sealed class Conversation : AggregateRoot
 
     public void AddFileChange(FileChange fileChange)
     {
-        if (fileChange == null)
-        {
-            throw new ArgumentNullException(nameof(fileChange));
-        }
+        ArgumentNullException.ThrowIfNull(fileChange);
 
         _fileChanges.Add(fileChange);
         UpdatedAtUtc = DateTimeOffset.UtcNow;

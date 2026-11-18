@@ -324,6 +324,153 @@ describe('ChatInputBar & DiffControlsBar & StudioHeader', () => {
       // (The strong element for the filename should only have font and flex-shrink, not text-overflow)
       expect(html).not.toMatch(/<strong[^>]*AnotherLongFileNameComponent\.tsx[^>]*text-overflow:\s*ellipsis/);
     });
+
+    it('handles interactive dropdown toggle, file selection, copy path, click outside, and Escape key', async () => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: vi.fn().mockResolvedValue(undefined) },
+        configurable: true,
+      });
+      const secondDiff: FileChangeDto = {
+        id: 'diff-2',
+        conversationId: 'conv-1',
+        relativePath: 'src/other.ts',
+        changeType: DiffChangeType.Deleted,
+        isBinary: false,
+      };
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      const onSelectChange = vi.fn();
+      const onPrevFile = vi.fn();
+      const onNextFile = vi.fn();
+      const onPrevChange = vi.fn();
+      const onNextChange = vi.fn();
+      const onToggleWordWrap = vi.fn();
+      const onSetViewMode = vi.fn();
+      const onSetFullscreen = vi.fn();
+      const onSetSideBySideMobileTab = vi.fn();
+
+      await act(async () => {
+        root.render(
+          <ToastProvider>
+            <DiffControlsBar
+              activeDiff={sampleDiff}
+              changes={[sampleDiff, secondDiff]}
+              currentFileIndex={0}
+              isFullscreen={false}
+              isEditing={false}
+              changeHunks={sampleHunks}
+              activeHunkIndex={0}
+              isWordWrap={false}
+              viewMode="sideBySide"
+              sideBySideMobileTab="split"
+              onPrevFile={onPrevFile}
+              onNextFile={onNextFile}
+              onSelectChange={onSelectChange}
+              onPrevChange={onPrevChange}
+              onNextChange={onNextChange}
+              onToggleWordWrap={onToggleWordWrap}
+              onSetViewMode={onSetViewMode}
+              onSetFullscreen={onSetFullscreen}
+              onSetSideBySideMobileTab={onSetSideBySideMobileTab}
+            />
+          </ToastProvider>
+        );
+      });
+
+      const scrollArea = container.querySelector('.diff-path-scroll-area') as HTMLButtonElement;
+      await act(async () => scrollArea.click());
+      expect(container.querySelector('.diff-files-dropdown-menu')).not.toBeNull();
+
+      // Escape closes dropdown
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(container.querySelector('.diff-files-dropdown-menu')).toBeNull();
+
+      // Reopen and click outside closes dropdown
+      await act(async () => scrollArea.click());
+      expect(container.querySelector('.diff-files-dropdown-menu')).not.toBeNull();
+      await act(async () => {
+        document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      });
+      expect(container.querySelector('.diff-files-dropdown-menu')).toBeNull();
+
+      // Reopen and select second file
+      await act(async () => scrollArea.click());
+      const items = container.querySelectorAll<HTMLButtonElement>('.diff-files-dropdown-item');
+      expect(items).toHaveLength(2);
+      await act(async () => items[1].click());
+      expect(onSelectChange).toHaveBeenCalledWith('diff-2');
+
+      // Copy path button
+      const copyBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.title?.includes('Copy full relative path')
+      )!;
+      await act(async () => copyBtn.click());
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('src/app.ts');
+
+      // Navigation, view mode, fullscreen, and mobile subnav buttons
+      await act(async () => {
+        Array.from(container.querySelectorAll<HTMLButtonElement>('button')).forEach((b) => {
+          if (
+            b.title?.includes('Previous Change') ||
+            b.title?.includes('Next Change') ||
+            b.title?.includes('Toggle Word-Wrap') ||
+            b.title?.includes('Full Screen View') ||
+            b.textContent?.includes('Side-by-Side') ||
+            b.textContent?.includes('In-Line Diff') ||
+            b.textContent?.includes('Original (Before)') ||
+            b.textContent?.includes('Modified (After)') ||
+            b.textContent?.includes('Split 50/50')
+          ) {
+            b.click();
+          }
+        });
+      });
+      expect(onPrevChange).toHaveBeenCalled();
+      expect(onNextChange).toHaveBeenCalled();
+      expect(onToggleWordWrap).toHaveBeenCalled();
+      expect(onSetViewMode).toHaveBeenCalledWith('sideBySide');
+      expect(onSetViewMode).toHaveBeenCalledWith('unified');
+      expect(onSetFullscreen).toHaveBeenCalledWith(true);
+      expect(onSetSideBySideMobileTab).toHaveBeenCalledWith('original');
+      expect(onSetSideBySideMobileTab).toHaveBeenCalledWith('modified');
+      expect(onSetSideBySideMobileTab).toHaveBeenCalledWith('split');
+
+      // Render in fullscreen mode to exercise fullscreen control bar
+      await act(async () => {
+        root.render(
+          <ToastProvider>
+            <DiffControlsBar
+              activeDiff={sampleDiff}
+              changes={[sampleDiff, secondDiff]}
+              currentFileIndex={0}
+              isFullscreen={true}
+              isEditing={false}
+              changeHunks={sampleHunks}
+              activeHunkIndex={0}
+              isWordWrap={true}
+              viewMode="unified"
+              sideBySideMobileTab="original"
+              onPrevFile={onPrevFile}
+              onNextFile={onNextFile}
+              onSelectChange={onSelectChange}
+              onPrevChange={onPrevChange}
+              onNextChange={onNextChange}
+              onToggleWordWrap={onToggleWordWrap}
+              onSetViewMode={onSetViewMode}
+              onSetFullscreen={onSetFullscreen}
+              onSetSideBySideMobileTab={onSetSideBySideMobileTab}
+            />
+          </ToastProvider>
+        );
+      });
+
+      act(() => root.unmount());
+      container.remove();
+    });
   });
 
   describe('StudioHeader', () => {

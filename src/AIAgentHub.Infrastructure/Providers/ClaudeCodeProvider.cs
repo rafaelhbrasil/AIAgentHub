@@ -41,7 +41,7 @@ public sealed class ClaudeCodeProvider(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
-            var result = await RunCommandAsync(exePath, "auth status", null, timeoutCts.Token, "Claude Code — Auth Status Check");
+            var result = await RunCommandAsync(exePath, "auth status", null, "Claude Code — Auth Status Check", timeoutCts.Token);
             var combined = $"{result.Output} {result.Error}";
 
             var isUnauthenticated = result.ExitCode != 0 ||
@@ -53,16 +53,6 @@ public sealed class ClaudeCodeProvider(
             if (isUnauthenticated)
             {
                 return new TestCommandResult(false, "Claude Code is not authenticated. Please run 'claude login' in terminal or set ANTHROPIC_API_KEY.");
-            }
-
-            var isAuthenticated = combined.Contains("logged in", StringComparison.OrdinalIgnoreCase) ||
-                   combined.Contains("loggedin", StringComparison.OrdinalIgnoreCase) ||
-                   combined.Contains("authenticated", StringComparison.OrdinalIgnoreCase) ||
-                   combined.Contains("active session", StringComparison.OrdinalIgnoreCase);
-
-            if (isAuthenticated)
-            {
-                return new TestCommandResult(true, null);
             }
 
             return new TestCommandResult(true, null);
@@ -113,7 +103,7 @@ public sealed class ClaudeCodeProvider(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(25));
 
-            var result = await RunCommandAsync(exePath, "-p /model", null, timeoutCts.Token, "Claude Code — List Models");
+            var result = await RunCommandAsync(exePath, "-p /model", null, "Claude Code — List Models", timeoutCts.Token);
             if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Output))
             {
                 return CreateDefaultModelList();
@@ -193,7 +183,7 @@ public sealed class ClaudeCodeProvider(
         return modelIds;
     }
 
-    private static IReadOnlyList<ModelInfo> BuildModelInfos(List<string> modelIds, string? currentModel)
+    private static List<ModelInfo> BuildModelInfos(List<string> modelIds, string? currentModel)
     {
         if (modelIds.Count == 0)
         {
@@ -281,7 +271,7 @@ public sealed class ClaudeCodeProvider(
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
-            var result = await RunCommandAsync(exePath, "-p /effort", null, timeoutCts.Token, "Claude Code — List Efforts");
+            var result = await RunCommandAsync(exePath, "-p /effort", null, "Claude Code — List Efforts", timeoutCts.Token);
             if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Output))
             {
                 return DefaultEfforts;

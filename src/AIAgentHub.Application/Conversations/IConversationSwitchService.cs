@@ -25,17 +25,17 @@ public sealed record ConversationProviderSessionDto(
 
 public interface IConversationSwitchService
 {
-    public Task<SwitchProviderResult> SwitchProviderAsync(
+    Task<SwitchProviderResult> SwitchProviderAsync(
         Guid conversationId,
         SwitchProviderRequest request,
         string? userId = null,
         CancellationToken cancellationToken = default);
 
-    public Task<IReadOnlyList<ConversationProviderSessionDto>> GetSessionsAsync(
+    Task<IReadOnlyList<ConversationProviderSessionDto>> GetSessionsAsync(
         Guid conversationId,
         CancellationToken cancellationToken = default);
 
-    public Task<ConversationDetailDto> AbortSwitchAsync(
+    Task<ConversationDetailDto> AbortSwitchAsync(
         Guid conversationId,
         string? userId = null,
         CancellationToken cancellationToken = default);

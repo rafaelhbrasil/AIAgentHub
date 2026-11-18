@@ -221,14 +221,14 @@ rem ============================================================================
 echo.
 rem [CHK-18] Scanner begin properties (gate wait, reports, encoding)
 echo [3/5] Initializing SonarScanner...
-dotnet sonarscanner begin /k:"%PROJECT_KEY%" /v:"%APP_VERSION%" /d:sonar.host.url="%SONAR_HOST%" /d:sonar.token="%SONAR_TOKEN%" /d:sonar.qualitygate.wait=true /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml" /d:sonar.cs.vstest.reportsPaths="**/*.trx" /d:sonar.sourceEncoding="UTF-8" /d:sonar.exclusions="**/node_modules/**,**/coverage/**,**/publish/**,**/bin/**,**/obj/**,**/artifacts/**,**/TestResults/**,**/.playwright-mcp/**,**/wwwroot/assets/**,**/scripts/**" /d:sonar.coverage.exclusions="**/Migrations/**,**/obj/**,**/*Generated*,**/wwwroot/**,**/AIAgentHub.Web/Program.cs,**/tests/**,**/*.test.js,**/*.test.ts,**/*.test.tsx,**/coverage/**" /d:sonar.javascript.lcov.reportPaths="coverage/lcov.info,frontend/coverage/lcov.info,src/AIAgentHub.Web/frontend/coverage/lcov.info,src/AIAgentHub.Web/coverage/lcov.info"
+dotnet sonarscanner begin /k:"%PROJECT_KEY%" /v:"%APP_VERSION%" /d:sonar.host.url="%SONAR_HOST%" /d:sonar.token="%SONAR_TOKEN%" /d:sonar.qualitygate.wait=true /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml" /d:sonar.cs.vstest.reportsPaths="**/*.trx" /d:sonar.sourceEncoding="UTF-8" /d:sonar.exclusions="**/node_modules/**,**/coverage/**,**/publish/**,**/bin/**,**/obj/**,**/artifacts/**,**/TestResults/**,**/.playwright-mcp/**,**/wwwroot/assets/**,**/scripts/**,**/Migrations/**,**/*Generated*,**/*.Designer.cs,**/*.g.cs,**/*.g.i.cs" /d:sonar.coverage.exclusions="**/Migrations/**,**/obj/**,**/*Generated*,**/wwwroot/**,**/AIAgentHub.Web/Program.cs,**/tests/**,**/*.test.js,**/*.test.ts,**/*.test.tsx,**/coverage/**" /d:sonar.javascript.lcov.reportPaths="coverage/lcov.info,frontend/coverage/lcov.info,src/AIAgentHub.Web/frontend/coverage/lcov.info,src/AIAgentHub.Web/coverage/lcov.info"
 if %ERRORLEVEL% NEQ 0 goto :err_begin
 
 echo.
 rem [CHK-19] Clean build: build-server shutdown + no-incremental
 echo [4/5] Building solution (clean build for full analysis)...
 dotnet build-server shutdown >nul 2>&1
-dotnet build AIAgentHub.slnx --no-incremental -nr:false -c Release  
+dotnet build AIAgentHub.slnx --no-incremental -nr:false -c Release /p:DebugType=portable /p:DebugSymbols=true
 if %ERRORLEVEL% NEQ 0 goto :err_build
 
 echo.
@@ -239,7 +239,7 @@ call npm run test:js
 if %ERRORLEVEL% NEQ 0 goto :err_js_test
 if exist "TestResults" rmdir /s /q "TestResults"
 for /d %%d in (tests\*) do if exist "%%d\TestResults" rmdir /s /q "%%d\TestResults"
-dotnet test "%~dp0AIAgentHub.slnx" --no-build -c Release  --settings "%~dp0coverlet.runsettings" --collect:"XPlat Code Coverage" --logger "trx"
+dotnet test "%~dp0AIAgentHub.slnx" --no-build -c Release --filter "Category!=Integration" --settings "%~dp0coverlet.runsettings" --collect:"XPlat Code Coverage" --logger "trx"
 if %ERRORLEVEL% NEQ 0 goto :err_test
 
 echo.

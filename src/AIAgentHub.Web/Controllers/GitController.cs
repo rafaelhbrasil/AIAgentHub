@@ -260,8 +260,7 @@ public sealed class GitController(IGitService gitService, IWorkspaceService work
     private static string DetermineChangeType(string? originalContent, string? modifiedContent)
     {
         if (originalContent == null) return "Created";
-        if (modifiedContent == null) return "Deleted";
-        return "Modified";
+        return modifiedContent == null ? "Deleted" : "Modified";
     }
 
     [HttpGet("commit-diff")]

@@ -7,7 +7,7 @@ namespace AIAgentHub.Infrastructure.Cryptography;
 
 public interface IMasterKeyProvider
 {
-    public byte[] GetMasterKey();
+    byte[] GetMasterKey();
 }
 
 public sealed class MasterKeyProvider : IMasterKeyProvider

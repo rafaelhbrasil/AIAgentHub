@@ -14,16 +14,16 @@ namespace AIAgentHub.Application.Execution;
 
 public interface IPermissionService
 {
-    public Task<PermissionRequest> RequestPermissionAsync(Guid conversationId, string providerId, PermissionType type, string target, string reason, string? userId = null, CancellationToken cancellationToken = default);
-    public Task<PermissionRequest> DecideAsync(Guid requestId, bool approve, CancellationToken cancellationToken = default);
-    public Task<IReadOnlyList<PermissionRequest>> GetRequestsByConversationAsync(Guid conversationId, CancellationToken cancellationToken = default);
+    Task<PermissionRequest> RequestPermissionAsync(Guid conversationId, string providerId, PermissionType type, string target, string reason, string? userId = null, CancellationToken cancellationToken = default);
+    Task<PermissionRequest> DecideAsync(Guid requestId, bool approve, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PermissionRequest>> GetRequestsByConversationAsync(Guid conversationId, CancellationToken cancellationToken = default);
 }
 
 public interface IExecutionOrchestrator
 {
-    public Task ExecuteAsync(Guid conversationId, string prompt, string? userId = null, CancellationToken cancellationToken = default);
-    public Task AbortAsync(Guid conversationId, string? userId = null);
-    public bool IsExecuting(Guid conversationId);
+    Task ExecuteAsync(Guid conversationId, string prompt, string? userId = null, CancellationToken cancellationToken = default);
+    Task AbortAsync(Guid conversationId, string? userId = null);
+    bool IsExecuting(Guid conversationId);
 }
 
 public sealed class PermissionService(IPermissionRequestRepository permissionRepository, IAgentRealtimeBroadcaster broadcaster) : IPermissionService

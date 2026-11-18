@@ -482,14 +482,14 @@ public sealed class ClaudeCodeAndCodexProviderTests
                 Arg.Any<string>(),
                 Arg.Any<string>(),
                 Arg.Any<string?>(),
-                Arg.Any<CancellationToken>(),
-                Arg.Any<string?>()
+                Arg.Any<string?>(),
+                Arg.Any<CancellationToken>()
             ).Returns(Task.FromResult(new ProcessCommandResult(exitCode, output, "")));
 
             var provider = new ClaudeCodeProvider(_options, _promptLogger, executor);
-            var result = await InvokeRunTestCommandAsync(provider, "claude");
+            var (success, _) = await InvokeRunTestCommandAsync(provider, "claude");
 
-            Assert.Equal(expectedSuccess, result.Success);
+            Assert.Equal(expectedSuccess, success);
         }
         finally
         {
@@ -507,10 +507,10 @@ public sealed class ClaudeCodeAndCodexProviderTests
 
             var executor = Substitute.For<IProcessExecutor>();
             var provider = new ClaudeCodeProvider(_options, _promptLogger, executor);
-            var result = await InvokeRunTestCommandAsync(provider, "claude");
+            var (success, errorMessage) = await InvokeRunTestCommandAsync(provider, "claude");
 
-            Assert.True(result.Success);
-            Assert.Null(result.ErrorMessage);
+            Assert.True(success);
+            Assert.Null(errorMessage);
             _ = executor.DidNotReceiveWithAnyArgs().RunCommandAsync(default!, default!, default!, default!, default!);
         }
         finally
@@ -532,15 +532,15 @@ public sealed class ClaudeCodeAndCodexProviderTests
                 Arg.Any<string>(),
                 Arg.Any<string>(),
                 Arg.Any<string?>(),
-                Arg.Any<CancellationToken>(),
-                Arg.Any<string?>()
+                Arg.Any<string?>(),
+                Arg.Any<CancellationToken>()
             ).Returns<Task<ProcessCommandResult>>(_ => throw new InvalidOperationException("Executable missing"));
 
             var provider = new ClaudeCodeProvider(_options, _promptLogger, executor);
-            var result = await InvokeRunTestCommandAsync(provider, "claude");
+            var (success, errorMessage) = await InvokeRunTestCommandAsync(provider, "claude");
 
-            Assert.False(result.Success);
-            Assert.Contains("Executable missing", result.ErrorMessage);
+            Assert.False(success);
+            Assert.Contains("Executable missing", errorMessage);
         }
         finally
         {
@@ -562,8 +562,8 @@ public sealed class ClaudeCodeAndCodexProviderTests
             Arg.Any<string>(),
             Arg.Is<string>(s => s.Contains("config get effort")),
             Arg.Any<string?>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string?>()
+            Arg.Any<string?>(),
+            Arg.Any<CancellationToken>()
         ).Returns(Task.FromResult(new ProcessCommandResult(1, "", "unknown command")));
 
         var efforts = await provider.GetSupportedEffortsAsync();
@@ -586,6 +586,78 @@ public sealed class ClaudeCodeAndCodexProviderTests
         Assert.Equal(4, valid.Count);
         Assert.Contains("low", valid);
         Assert.Contains("max", valid);
+    }
+
+    [Fact]
+    public async Task CodexCliProvider_ProcessBufferAsync_And_BuildArguments_HandleAllEventTypes()
+    {
+        var provider = new CodexCliProvider(_options, _promptLogger, _executor);
+        var chunks = new List<string>();
+        string? capturedSession = null;
+
+        var ctx = new ProviderExecutionContext(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "C:\\test\\ws",
+            "Run server",
+            "o4-mini",
+            "thread-1",
+            [],
+            c => { chunks.Add(c); return Task.CompletedTask; },
+            (_, _) => Task.FromResult(true),
+            CancellationToken.None,
+            s => { capturedSession = s; return Task.CompletedTask; },
+            "high");
+
+        var resumeArgs = provider.BuildArguments(ctx);
+        Assert.Contains("exec resume thread-1", resumeArgs);
+        Assert.Contains("-c model_reasoning_effort=high", resumeArgs);
+
+        var longOutput = new string('x', 3100);
+        var sb = new StringBuilder();
+        _ = sb.AppendLine("not json");
+        _ = sb.AppendLine("{\"no_type\":1}");
+        _ = sb.AppendLine("{\"type\":\"thread.started\",\"thread_id\":\"tid-42\"}");
+        _ = sb.AppendLine("{\"type\":\"item.started\",\"item\":{\"type\":\"command_execution\",\"command\":\"dir\"}}");
+        _ = sb.AppendLine("{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Hello\"}}");
+        _ = sb.AppendLine("{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\",\"aggregated_output\":\"" + longOutput + "\"}}");
+        _ = sb.AppendLine("{\"type\":\"turn.failed\",\"error\":{\"message\":\"{\\\"error\\\":{\\\"message\\\":\\\"Quota limit\\\"}}\"}}");
+        _ = sb.Append("{\"type\":\"error\",\"message\":\"Fatal failure\"}");
+
+        var isFirst = true;
+        await CodexCliProvider.ProcessBufferAsync(sb, ctx, v => isFirst = v, isFirst, isFinal: false);
+        Assert.NotEmpty(sb.ToString());
+
+        await CodexCliProvider.ProcessBufferAsync(sb, ctx, v => isFirst = v, isFirst, isFinal: true);
+        Assert.Equal(0, sb.Length);
+        Assert.Equal("tid-42", capturedSession);
+        Assert.Contains(chunks, c => c.Contains("Running command:"));
+        Assert.Contains(chunks, c => c.Contains("Hello"));
+        Assert.Contains(chunks, c => c.Contains("...(truncated)"));
+        Assert.Contains(chunks, c => c.Contains("Quota limit"));
+        Assert.Contains(chunks, c => c.Contains("Fatal failure"));
+
+        Assert.Null(await provider.StartSessionAsync(Guid.NewGuid(), "C:\\ws", null));
+
+        Assert.Empty(CodexCliProvider.ParseModelsJson(""));
+        Assert.Empty(CodexCliProvider.ParseModelsJson("not-json"));
+        Assert.Empty(CodexCliProvider.ParseModelsJson("{}"));
+
+        var parsedModels = CodexCliProvider.ParseModelsJson("""
+            prefix noise
+            {
+              "models": [
+                {"slug": ""},
+                {"slug": "gpt-5", "display_name": "GPT-5", "description": "Flagship", "context_window": 200000, "visibility": "public"},
+                {"slug": "hidden-m", "visibility": "hidden"}
+              ]
+            }
+            """);
+        Assert.Equal(2, parsedModels.Count);
+        Assert.True(parsedModels[0].IsDefault);
+        Assert.True(parsedModels[0].IsDisplayed);
+        Assert.Equal(200000, parsedModels[0].ContextWindow);
+        Assert.False(parsedModels[1].IsDisplayed);
     }
 }
 

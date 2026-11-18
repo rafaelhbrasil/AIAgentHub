@@ -104,7 +104,7 @@ public sealed class SystemPathValidator : ISystemPathValidator
         return string.IsNullOrEmpty(clean) ? "/" : clean;
     }
 
-    private static IReadOnlyList<string> BuildForbiddenFoldersList()
+    private static List<string> BuildForbiddenFoldersList()
     {
         var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -159,7 +159,7 @@ public sealed class SystemPathValidator : ISystemPathValidator
             }
         }
 
-        return list.ToList();
+        return [.. list];
     }
 
     private static void AddWindowsSpecialFolder(HashSet<string> set, Environment.SpecialFolder folder)
@@ -178,7 +178,7 @@ public sealed class SystemPathValidator : ISystemPathValidator
         }
     }
 
-    private IReadOnlyList<Regex> BuildCompiledPatterns()
+    private List<Regex> BuildCompiledPatterns()
     {
         var regexes = new List<Regex>();
         var isWindowsOrMac = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);

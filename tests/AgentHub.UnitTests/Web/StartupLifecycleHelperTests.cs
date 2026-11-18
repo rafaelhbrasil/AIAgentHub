@@ -166,4 +166,46 @@ public class StartupLifecycleHelperTests
         Assert.Contains("https://localhost:5432", output);
         Assert.Contains("http://localhost:5433", output);
     }
+
+    [Fact]
+    public void StartupLifecycleHelper_HandlesBlankWildcardAndServerAddresses()
+    {
+        Assert.Equal("", StartupLifecycleHelper.NormalizeUrl(""));
+        Assert.Equal("http://localhost:5000", StartupLifecycleHelper.NormalizeUrl("http://+:5000/"));
+        Assert.Equal("https://example.com:8443", StartupLifecycleHelper.NormalizeUrl("https://example.com:8443/"));
+
+        var urls = StartupLifecycleHelper.ResolveListeningUrls(["", "https://localhost:5432", "https://LOCALHOST:5432/"]);
+        _ = Assert.Single(urls);
+
+        Assert.Null(StartupLifecycleHelper.SelectPrimaryBrowserUrl([]));
+        Assert.Equal("custom://app", StartupLifecycleHelper.SelectPrimaryBrowserUrl(["custom://app"]));
+
+        var server = Substitute.For<Microsoft.AspNetCore.Hosting.Server.IServer>();
+        var feat = Substitute.For<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>();
+        _ = feat.Addresses.Returns(["http://0.0.0.0:5433", "https://0.0.0.0:5432"]);
+        var features = Substitute.For<Microsoft.AspNetCore.Http.Features.IFeatureCollection>();
+        _ = features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>().Returns(feat);
+        _ = server.Features.Returns(features);
+
+        var services = Substitute.For<IServiceProvider>();
+        _ = services.GetService(typeof(Microsoft.AspNetCore.Hosting.Server.IServer)).Returns(server);
+        _ = services.GetService(typeof(AIAgentHub.Application.Security.RecoveryOptions))
+            .Returns(new AIAgentHub.Application.Security.RecoveryOptions { IsRecoveryModeEnabled = true, SafeClientIp = "10.0.0.5" });
+
+        var env = Substitute.For<IHostEnvironment>();
+        _ = env.EnvironmentName.Returns("Testing");
+        var emptyConfig = new ConfigurationBuilder().Build();
+
+        using var writer = new StringWriter();
+        StartupLifecycleHelper.OnApplicationStarted(services, [], emptyConfig, env, writer);
+        var banner = writer.ToString();
+        Assert.Contains("10.0.0.5", banner);
+        Assert.Contains("Emergency Recovery Mode", banner);
+
+        // Also exercise empty server addresses falling back to default urls
+        _ = feat.Addresses.Returns([]);
+        using var writer2 = new StringWriter();
+        StartupLifecycleHelper.OnApplicationStarted(services, [], emptyConfig, env, writer2);
+        Assert.Contains("https://localhost:5432", writer2.ToString());
+    }
 }

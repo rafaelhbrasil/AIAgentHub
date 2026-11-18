@@ -266,7 +266,7 @@ public sealed class ProviderChatIntegrationTests : IClassFixture<CustomWebApplic
             var state2 = await WaitForMessagesAsync(client, conversation.Id, minimumMessageCount: 4, timeout: TimeSpan.FromSeconds(10));
             Assert.NotNull(state2);
             Assert.True(state2.Messages.Count >= 4);
-            Assert.Equal(otherProviderId, state2.Messages.Last().OriginProviderId);
+            Assert.Equal(otherProviderId, state2.Messages[^1].OriginProviderId);
 
             // 5. Switch BACK: otherProviderId -> Antigravity (vice versa) using delta
             var switchBackPayload = new SwitchProviderRequest("antigravity", "default", "delta", true);
@@ -283,7 +283,7 @@ public sealed class ProviderChatIntegrationTests : IClassFixture<CustomWebApplic
             Assert.NotNull(state3);
             Assert.True(state3.Messages.Count >= 6);
 
-            var lastMsg = state3.Messages.Last();
+            var lastMsg = state3.Messages[^1];
             Assert.Equal("antigravity", lastMsg.OriginProviderId);
 
             // 7. Verify both sessions exist and are updated
@@ -417,7 +417,7 @@ public sealed class ProviderChatIntegrationTests : IClassFixture<CustomWebApplic
             _ = await client.PostAsJsonAsync($"/api/v1/conversations/{conv.Id}/prompt", new { prompt = "Hello Claude!" });
             var state2 = await WaitForMessagesAsync(client, conv.Id, 4, TimeSpan.FromSeconds(10));
             Assert.NotNull(state2);
-            var lastMsg = state2.Messages.Last();
+            var lastMsg = state2.Messages[^1];
             Assert.Equal("claude", lastMsg.OriginProviderId);
 
             // Verify sessions after Turn 2: Claude session is now recorded
@@ -550,7 +550,7 @@ public sealed class ProviderChatIntegrationTests : IClassFixture<CustomWebApplic
         }
     }
 
-    private async Task<ConversationDetailDto?> WaitForMessagesAsync(HttpClient client, Guid conversationId, int minimumMessageCount, TimeSpan timeout)
+    private static async Task<ConversationDetailDto?> WaitForMessagesAsync(HttpClient client, Guid conversationId, int minimumMessageCount, TimeSpan timeout)
     {
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed < timeout)

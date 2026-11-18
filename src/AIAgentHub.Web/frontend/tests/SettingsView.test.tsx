@@ -582,5 +582,70 @@ describe('SettingsView UI Component', () => {
       });
       expect(container.querySelector('#dangerZoneConfirmBtn')).toBeNull();
     });
+
+    it('covers change password validation/submission and danger zone full reset failure & success', async () => {
+      const apiFetchSpy = vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/auth/account/password') {
+          return { ok: false, status: 400, error: 'Wrong password' } as any;
+        }
+        if (url === '/api/v1/auth/reset-with-password') {
+          return { ok: false, status: 400, error: 'Bad reset password' } as any;
+        }
+        return { ok: true, status: 200, data: { isSetupComplete: true, isAuthenticated: true, username: 'admin' } } as any;
+      });
+
+      root = createRoot(container);
+      await act(async () => {
+        root?.render(
+          <ToastProvider>
+            <AuthProvider>
+              <SettingsView initialSettings={mockSettings} initialNics={mockNics} initialSubTab="account" />
+            </AuthProvider>
+          </ToastProvider>
+        );
+      });
+
+      const setVal = (el: HTMLInputElement, val: string) => {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(el, val);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+
+      const curPass = container.querySelector('#accCurrentPass') as HTMLInputElement;
+      const newPass = container.querySelector('#accNewPass') as HTMLInputElement;
+      const confPass = container.querySelector('#accConfirmPass') as HTMLInputElement;
+      const passForm = curPass.closest('form') as HTMLFormElement;
+
+      // Empty current password -> warning
+      await act(async () => { passForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+
+      // Short new password -> warning
+      await act(async () => { setVal(curPass, 'oldpassword'); setVal(newPass, 'short'); });
+      await act(async () => { passForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+
+      // Mismatch passwords -> warning
+      await act(async () => { setVal(newPass, 'NewPassword123!'); setVal(confPass, 'Mismatch123!'); });
+      await act(async () => { passForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+
+      // Valid submission -> failure then success
+      await act(async () => { setVal(confPass, 'NewPassword123!'); });
+      await act(async () => { passForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+
+      apiFetchSpy.mockResolvedValueOnce({ ok: true, status: 200, data: { success: true } } as any);
+      await act(async () => { passForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+      expect(apiFetchSpy).toHaveBeenCalledWith('/api/v1/auth/account/password', expect.any(Object));
+
+      // Danger zone full reset: failure then success
+      await act(async () => { (container.querySelector('#dangerZoneResetBtn') as HTMLButtonElement).click(); });
+      const dzPass = container.querySelector('#dangerZonePassword') as HTMLInputElement;
+      const dzConfirm = container.querySelector('#dangerZoneConfirmBtn') as HTMLButtonElement;
+      await act(async () => { setVal(dzPass, 'wrong'); });
+      await act(async () => { dzConfirm.click(); });
+
+      apiFetchSpy.mockResolvedValueOnce({ ok: true, status: 200, data: { success: true } } as any);
+      await act(async () => { dzConfirm.click(); });
+      expect(apiFetchSpy).toHaveBeenCalledWith('/api/v1/auth/reset-with-password', expect.any(Object));
+    });
   });
 });

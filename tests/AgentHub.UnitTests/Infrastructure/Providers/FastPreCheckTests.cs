@@ -44,7 +44,7 @@ public class FastPreCheckTests
         Assert.False(result);
     }
 
-    private class TestableCliProvider(
+    private sealed class TestableCliProvider(
         IOptions<CliExecutionOptions> options,
         IPromptLogger logger,
         IProcessExecutor executor,

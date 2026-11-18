@@ -10,7 +10,7 @@ public sealed class UserAccount : AggregateRoot
     public string RecoveryCodeHash { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastLoginAtUtc { get; private set; }
-    public int FailedLoginAttempts { get; private set; } = 0;
+    public int FailedLoginAttempts { get; private set; }
     public DateTimeOffset? LockoutEndUtc { get; private set; }
 
     private UserAccount() { }

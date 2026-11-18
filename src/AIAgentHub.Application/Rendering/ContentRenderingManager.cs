@@ -80,6 +80,8 @@ public sealed class ImageContentRenderer : IContentRenderer
 
 public sealed class JsonContentRenderer : IContentRenderer
 {
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+
     public string Name => "JsonRenderer";
     public int Priority => 100;
 
@@ -96,7 +98,7 @@ public sealed class JsonContentRenderer : IContentRenderer
         try
         {
             using var doc = JsonDocument.Parse(text);
-            formatted = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+            formatted = JsonSerializer.Serialize(doc.RootElement, IndentedJsonOptions);
         }
         catch
         {

@@ -137,8 +137,8 @@ public sealed class CliProviderParsingAndDetectionTests
             Arg.Any<string>(),
             Arg.Is<string>(s => s.Contains("session list")),
             Arg.Any<string>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string>()
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>()
         ).Returns(Task.FromResult(new ProcessCommandResult(0, jsonOutput, "")));
 
         string? capturedSession = null;
@@ -184,8 +184,8 @@ public sealed class CliProviderParsingAndDetectionTests
             Arg.Any<string>(),
             Arg.Is<string>(s => s.Contains("session list")),
             Arg.Any<string>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string>()
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>()
         ).Returns(Task.FromResult(new ProcessCommandResult(0, outputWithNoise, "")));
 
         string? capturedSession = null;
@@ -226,8 +226,8 @@ public sealed class CliProviderParsingAndDetectionTests
             Arg.Any<string>(),
             Arg.Is<string>(s => s.Contains("models")),
             Arg.Any<string>(),
-            Arg.Any<CancellationToken>(),
-            Arg.Any<string>()
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>()
         ).Returns(Task.FromResult(new ProcessCommandResult(0, modelsOutput, "")));
 
         var provider = new OpenCodeProvider(_options, _promptLogger, executor);

@@ -20,7 +20,7 @@ public sealed class ProviderManagerStreamingTests
         _ = mockInstalled.DetectDetailedAsync(Arg.Any<CancellationToken>())
             .Returns(new ProviderDetectionResult(ProviderStatus.Ready, "Ready", null));
         _ = mockInstalled.GetModelsAsync(Arg.Any<CancellationToken>())
-            .Returns(new List<ModelInfo>());
+            .Returns([]);
 
         var mockUninstalled = Substitute.For<IProvider>();
         _ = mockUninstalled.Id.Returns("uninstalled1");
@@ -33,7 +33,7 @@ public sealed class ProviderManagerStreamingTests
         var detectionRecordRepo = Substitute.For<IProviderDetectionRecordRepository>();
 
         var manager = new ProviderManager(
-            new[] { mockInstalled, mockUninstalled },
+            [mockInstalled, mockUninstalled],
             () => modelSettingRepo,
             () => detectionRecordRepo);
 

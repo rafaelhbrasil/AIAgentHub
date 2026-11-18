@@ -140,6 +140,12 @@ describe('useWorkspaceStudio Hook', () => {
       }
       return { ok: true, status: 200, data: {} };
       }
+      if (url.includes('/sessions')) {
+        return { ok: true, status: 200, data: [] } as any;
+      }
+      if (url.includes('/switch-config')) {
+        return { ok: true, status: 200, data: { recentMessageCounts: [5, 10] } } as any;
+      }
       if (url.includes('/api/v1/conversations/conv-101')) {
         return { ok: true, status: 200, data: mockDetail };
       }
@@ -420,6 +426,331 @@ describe('useWorkspaceStudio Hook', () => {
         confirmDeleteBtn.click();
       });
       expect(hookResult?.conversations).toHaveLength(0);
+    }
+  });
+
+  it('handles preview file, code editor modal, switch provider states, and ZIP download with skipped files', async () => {
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (url: string, opts?: any) => {
+      if (url.includes('/api/v1/filesystem/tree')) {
+        return {
+          ok: true,
+          status: 200,
+          data: {
+            name: 'root',
+            relativePath: '',
+            isDirectory: true,
+            children: [
+              { name: 'src', relativePath: 'src', isDirectory: true, children: [{ name: 'app.ts', relativePath: 'src/app.ts', isDirectory: false }] },
+            ],
+          },
+        } as any;
+      }
+      if (url.includes('/api/v1/conversations?workspaceId=')) {
+        return { ok: true, status: 200, data: mockConvs } as any;
+      }
+      if (url.includes('/api/v1/git/status')) {
+        return { ok: true, status: 200, data: { isGitInstalled: true, isRepository: true, currentBranch: 'main', ahead: 0, behind: 0, staged: [], modified: [], untracked: [] } } as any;
+      }
+      if (url.includes('/sessions')) {
+        return { ok: true, status: 200, data: [] } as any;
+      }
+      if (url.includes('/switch-config')) {
+        return { ok: true, status: 200, data: { recentMessageCounts: [5, 10] } } as any;
+      }
+      if (url.includes('/api/v1/conversations/conv-101')) {
+        return { ok: true, status: 200, data: mockDetail } as any;
+      }
+      if (url.includes('/api/v1/preview')) {
+        return url.includes('missing.txt')
+          ? ({ ok: false, status: 404 } as any)
+          : ({ ok: true, status: 200, data: { renderedHtml: '<pre>hello</pre>', rawText: 'hello' } } as any);
+      }
+      if (url.includes('/api/v1/filesystem/file')) {
+        return { ok: true, status: 200, data: { content: 'const x = 1;', isBinary: false } } as any;
+      }
+      if (url.includes('/api/v1/diffs')) {
+        return { ok: true, status: 200, data: [] } as any;
+      }
+      if (url.includes('/api/v1/providers/claude-code/models')) {
+        return { ok: true, status: 200, data: [] } as any;
+      }
+      if (url.includes('/api/v1/providers') && !url.includes('/models') && !url.includes('/status')) {
+        return { ok: true, status: 200, data: [] } as any;
+      }
+      if (opts?.method === 'POST' && url === '/api/v1/conversations') {
+        return { ok: true, status: 201, data: { ...mockConvs[0], id: 'conv-new', title: 'New' } } as any;
+      }
+      return { ok: true, status: 200, data: {} } as any;
+    });
+
+    const createObjectUrlSpy = vi.fn().mockReturnValue('blob:zip-url');
+    const revokeObjectUrlSpy = vi.fn();
+    Object.defineProperty(window.URL, 'createObjectURL', { value: createObjectUrlSpy, configurable: true });
+    Object.defineProperty(window.URL, 'revokeObjectURL', { value: revokeObjectUrlSpy, configurable: true });
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'X-Skipped-Files': JSON.stringify(['locked.bin']) }),
+        blob: async () => new Blob(['zip'], { type: 'application/zip' }),
+      } as Response);
+
+    let hookResult: ReturnType<typeof useWorkspaceStudio> | undefined;
+    const TestHarness: React.FC<UseWorkspaceStudioProps> = (props) => {
+      hookResult = useWorkspaceStudio(props);
+      return null;
+    };
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <ToastProvider>
+          <ModalProvider>
+            <Modal />
+            <TestHarness workspace={mockWorkspace} initialConversationId="conv-101" />
+          </ModalProvider>
+        </ToastProvider>
+      );
+    });
+
+    // Preview file error & success
+    await act(async () => {
+      await hookResult?.handlePreviewFile('missing.txt');
+      await hookResult?.handlePreviewFile('src/app.ts');
+    });
+    expect(document.body.textContent).toContain('Preview: src/app.ts');
+
+    // Open code editor modal directly
+    await act(async () => {
+      hookResult?.handleOpenEditor('src/app.ts');
+    });
+    expect(document.body.textContent).toContain('Code Editor: src/app.ts');
+
+    // Switch provider modal (normal)
+    await act(async () => {
+      hookResult?.handleOpenSwitchProvider();
+    });
+    expect(document.body.textContent).toContain('Switch AI Provider');
+
+    // Switch provider modal when SwitchingProvider status
+    await act(async () => {
+      signalRService.onConversationEvent?.({ conversationId: 'conv-101', eventName: 'conversation.started' });
+    });
+    // Blocked while streaming
+    await act(async () => {
+      hookResult?.handleOpenSwitchProvider();
+    });
+
+    // SignalR events: heartbeat, streamChunk, diffCreated, permissionRequested, completed, aborted, other conv
+    await act(async () => {
+      signalRService.onConversationEvent?.({
+        conversationId: 'conv-101',
+        eventName: 'conversation.heartbeat',
+        data: { message: 'Thinking...' },
+      });
+      signalRService.onStreamChunk?.({ conversationId: 'conv-101', chunk: 'Hello ' });
+      signalRService.onStreamChunk?.({ conversationId: 'other-conv', chunk: 'Ignored' });
+      signalRService.onConversationEvent?.({ conversationId: 'other-conv', eventName: 'conversation.started' });
+      signalRService.onConversationEvent?.({ conversationId: 'other-conv', eventName: 'conversation.completed' });
+      signalRService.onPermissionRequested?.({
+        id: 'perm-9',
+        conversationId: 'conv-101',
+        providerId: 'claude-code',
+        type: 'WriteFile',
+        target: 'a.ts',
+        reason: 'Edit',
+      });
+      signalRService.onDiffCreated?.({ conversationId: 'conv-101', relativePath: 'src/app.ts' });
+      signalRService.onConversationEvent?.({ conversationId: 'conv-101', eventName: 'conversation.completed' });
+      signalRService.onReconnected?.();
+    });
+
+    // Visibility change triggers re-join
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    // Download ZIP fail then success with skipped files header
+    await act(async () => {
+      await hookResult?.handleDownloadZip();
+      await hookResult?.handleDownloadZip();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(createObjectUrlSpy).toHaveBeenCalled();
+    expect(revokeObjectUrlSpy).toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Inaccessible Files Skipped');
+  });
+
+  it('handles sendPrompt quota exceeded, unauthenticated, and conflict responses', async () => {
+    let providerStatus = ProviderStatus.QuotaExceeded;
+    let promptStatus = 409;
+
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (url: string) => {
+      if (url.includes('/api/v1/filesystem/tree')) return { ok: true, status: 200, data: { name: 'r', relativePath: '', isDirectory: true, children: [] } } as any;
+      if (url.includes('/api/v1/conversations?workspaceId=')) return { ok: true, status: 200, data: mockConvs } as any;
+      if (url.includes('/api/v1/git/status')) return { ok: true, status: 200, data: null } as any;
+      if (url.includes('/api/v1/conversations/conv-101/prompt')) return { ok: false, status: promptStatus, error: promptStatus === 409 ? 'already running' : 'Server error' } as any;
+      if (url.includes('/api/v1/conversations/conv-101')) return { ok: true, status: 200, data: mockDetail } as any;
+      if (url.includes('/api/v1/providers/claude-code/status')) {
+        return {
+          ok: true,
+          status: 200,
+          data: { providerId: 'claude-code', status: providerStatus, quotaResetsAt: '2026-12-01T00:00:00Z' },
+        } as any;
+      }
+      return { ok: true, status: 200, data: [] } as any;
+    });
+
+    let hookResult: ReturnType<typeof useWorkspaceStudio> | undefined;
+    const TestHarness: React.FC<UseWorkspaceStudioProps> = (props) => {
+      hookResult = useWorkspaceStudio(props);
+      return null;
+    };
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <ToastProvider>
+          <ModalProvider>
+            <Modal />
+            <TestHarness workspace={mockWorkspace} initialConversationId="conv-101" />
+          </ModalProvider>
+        </ToastProvider>
+      );
+    });
+
+    await act(async () => {
+      await hookResult?.handleSendPrompt('Blocked by quota');
+    });
+    expect(hookResult?.isStreaming).toBe(false);
+
+    providerStatus = ProviderStatus.Unauthenticated;
+    await act(async () => {
+      await hookResult?.handleSendPrompt('Blocked by auth');
+    });
+    expect(hookResult?.isStreaming).toBe(false);
+
+    providerStatus = ProviderStatus.Ready;
+    await act(async () => {
+      await hookResult?.handleSendPrompt('Conflict prompt');
+    });
+    expect(hookResult?.isStreaming).toBe(true);
+
+    promptStatus = 500;
+    await act(async () => {
+      await hookResult?.handleSendPrompt('Server error prompt');
+    });
+    expect(hookResult?.isStreaming).toBe(false);
+  });
+
+  it('handles SwitchingProvider abort modal, create conversation submit, and error branches', async () => {
+    let createOk = true;
+    let pinOk = false;
+    let abortOk = false;
+
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (url: string, opts?: any) => {
+      if (url.includes('/api/v1/filesystem/tree')) return { ok: true, status: 200, data: { name: 'r', relativePath: '', isDirectory: true, children: [] } } as any;
+      if (url.includes('/api/v1/conversations?workspaceId=')) return { ok: true, status: 200, data: mockConvs } as any;
+      if (url.includes('/api/v1/git/status')) return { ok: true, status: 200, data: null } as any;
+      if (url.includes('/pin')) return { ok: pinOk, status: pinOk ? 200 : 500 } as any;
+      if (url.includes('/abort')) {
+        if (!abortOk) throw new Error('Abort failed');
+        return { ok: true, status: 200 } as any;
+      }
+      if (url === '/api/v1/conversations' && opts?.method === 'POST') {
+        return createOk
+          ? ({ ok: true, status: 201, data: { ...mockConvs[0], id: 'conv-created', title: 'Created' } } as any)
+          : ({ ok: false, status: 400, error: 'Create failed' } as any);
+      }
+      if (url.includes('/api/v1/conversations/conv-101')) {
+        return { ok: true, status: 200, data: { ...mockDetail, status: 1 } } as any;
+      }
+      if (url.includes('/api/v1/conversations/conv-created')) {
+        return { ok: true, status: 200, data: { ...mockDetail, id: 'conv-created', title: 'Created' } } as any;
+      }
+      if (url.includes('/api/v1/providers/claude-code/models')) return { ok: true, status: 200, data: [] } as any;
+      if (url.includes('/api/v1/providers') && !url.includes('/models')) {
+        return {
+          ok: true,
+          status: 200,
+          data: [
+            {
+              id: 'claude-code',
+              displayName: 'Claude Code',
+              description: '',
+              isInstalled: true,
+              capabilities: 0,
+              supportedModels: [],
+              status: ProviderStatus.Ready,
+            },
+          ],
+        } as any;
+      }
+      return { ok: true, status: 200, data: {} } as any;
+    });
+
+    let hookResult: ReturnType<typeof useWorkspaceStudio> | undefined;
+    const TestHarness: React.FC<UseWorkspaceStudioProps> = (props) => {
+      hookResult = useWorkspaceStudio(props);
+      return null;
+    };
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <ToastProvider>
+          <ModalProvider>
+            <Modal />
+            <TestHarness workspace={mockWorkspace} initialConversationId="conv-101" />
+          </ModalProvider>
+        </ToastProvider>
+      );
+    });
+
+    // SwitchingProvider status opens AbortMigrationModal
+    await act(async () => {
+      hookResult?.handleOpenSwitchProvider();
+    });
+    expect(document.body.textContent).toContain('Provider Migration in Progress');
+
+    // Pin failure & abort exception & null model
+    await act(async () => {
+      await hookResult?.handleTogglePin('conv-101', true);
+      await hookResult?.handleAbort();
+      await hookResult?.handleModelChange('');
+      await hookResult?.handleEffortChange('');
+    });
+
+    // Open CreateConversationModal and submit (success then fail)
+    await act(async () => {
+      hookResult?.handleCreateConversation();
+    });
+    const titleInput = document.body.querySelector('input[type="text"]') as HTMLInputElement | null;
+    const form = document.body.querySelector('#modalContainer form') as HTMLFormElement | null;
+    if (titleInput && form) {
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+        setter.call(titleInput, 'Brand New Chat');
+        titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(hookResult?.conversations.some((c) => c.id === 'conv-created')).toBe(true);
+    }
+
+    createOk = false;
+    await act(async () => {
+      hookResult?.handleCreateConversation();
+    });
+    const form2 = document.body.querySelector('#modalContainer form') as HTMLFormElement | null;
+    if (form2) {
+      await act(async () => {
+        form2.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
     }
   });
 });

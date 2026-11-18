@@ -408,4 +408,70 @@ describe('FolderExplorerModal', () => {
     act(() => root.unmount());
     container.remove();
   });
+
+  it('falls back to first drive on initial browse failure, handles Enter key in path input, forbidden path/empty checks, and native picker', async () => {
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (url: string) => {
+      if (url.includes('/api/v1/filesystem/drives')) {
+        return { ok: true, status: 200, data: [{ name: 'E:\\', path: 'E:\\', driveType: 'Fixed', totalSizeGb: 100, freeSpaceGb: 50 }] } as any;
+      }
+      if (url.includes('/api/v1/filesystem/forbidden-paths')) {
+        return { ok: true, status: 200, data: { forbiddenPaths: ['C:\\Windows'] } } as any;
+      }
+      if (url.includes('/api/v1/providers')) {
+        return { ok: true, status: 200, data: [{ id: 'prov-1', name: 'OpenCode', type: 'OpenCode', isConfigured: true }] } as any;
+      }
+      if (url.includes('/api/v1/filesystem/browse')) {
+        if (!url.includes('path=')) {
+          return { ok: false, status: 400, error: 'Invalid default browse path' } as any;
+        }
+        return { ok: true, status: 200, data: { currentPath: 'E:\\Repo', parentPath: 'E:\\', directories: [], files: [] } } as any;
+      }
+      return { ok: true, status: 200, data: {} } as any;
+    });
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <FolderExplorerModal onSuccess={vi.fn()} onCancel={vi.fn()} />
+        </ToastProvider>
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40));
+    });
+
+    const pathInput = container.querySelector('#workspaceRootDirInput') as HTMLInputElement;
+    expect(pathInput.value).toContain('E:\\');
+
+    // Empty path validation on create workspace
+    await act(async () => setNativeInputValue(pathInput, ''));
+    const confirmBtn = container.querySelector('#confirmCreateWsBtn') as HTMLButtonElement;
+    await act(async () => confirmBtn.click());
+
+    // Forbidden workspace path validation
+    await act(async () => setNativeInputValue(pathInput, 'C:\\Windows\\System32'));
+    await act(async () => confirmBtn.click());
+
+    // Enter key navigates directory
+    await act(async () => setNativeInputValue(pathInput, 'E:\\Repo'));
+    await act(async () => {
+      pathInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+    // Native folder picker onChange populates workspace name
+    const pickerInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+    if (pickerInput) {
+      Object.defineProperty(pickerInput, 'files', {
+        value: [{ name: 'index.ts', webkitRelativePath: 'PickedRepo/src/index.ts' }],
+        configurable: true,
+      });
+      await act(async () => {
+        pickerInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+
+    act(() => root.unmount());
+    container.remove();
+  });
 });

@@ -260,4 +260,31 @@ public class ConversationSwitchServiceTests
         var resRecent10 = await service.SwitchProviderAsync(conversation.Id, new SwitchProviderRequest("claude-code", null, "recent_10"));
         Assert.Equal(2, resRecent10.MigratedMessageCount);
     }
+
+    [Fact]
+    public async Task GetSessionsAsync_AbortSwitchAsync_And_ScopeNone_WorkAndThrowWhenMissing()
+    {
+        var workspaceId = Guid.NewGuid();
+        var workspace = Workspace.Create("WS", "D:\\WS");
+        var conversation = Conversation.Create(workspaceId, "Conv", "gemini");
+        _ = conversation.AddMessage(MessageRole.User, "Hello");
+        _ = conversation.AddOrUpdateProviderSession("claude-code", "sess-c", null, 0);
+        conversation.SetStatus(ConversationStatus.SwitchingProvider);
+
+        _ = _conversationRepository.GetByIdAsync(conversation.Id, Arg.Any<CancellationToken>()).Returns(conversation);
+        _ = _workspaceRepository.GetByIdAsync(workspaceId, Arg.Any<CancellationToken>()).Returns(workspace);
+
+        var service = new ConversationSwitchService(_conversationRepository, _workspaceRepository, _providerManager, _broadcaster);
+
+        var sessions = await service.GetSessionsAsync(conversation.Id);
+        _ = Assert.Single(sessions);
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => service.GetSessionsAsync(Guid.NewGuid()));
+
+        var aborted = await service.AbortSwitchAsync(conversation.Id, "admin");
+        Assert.Equal(ConversationStatus.Active, aborted.Status);
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => service.AbortSwitchAsync(Guid.NewGuid()));
+
+        var noneRes = await service.SwitchProviderAsync(conversation.Id, new SwitchProviderRequest("claude-code", null, "none"));
+        Assert.Equal(0, noneRes.MigratedMessageCount);
+    }
 }

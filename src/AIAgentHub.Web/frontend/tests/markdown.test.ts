@@ -348,4 +348,32 @@ Index: C:\\tmp\\testing\\opencode\\Example.cs
 
     spy.mockRestore();
   });
+
+  it('handles oversized code lines, tool call headers above diffs, standalone ---/+++ diffs, and generic code blocks', () => {
+    // Oversized minified JS line (>400 chars with jsx( / const / {)
+    const oversized = 'const bundle = jsx("div", { ' + 'a: 1, b: 2, '.repeat(45) + '});';
+    const outOversized = formatMessageContent(oversized);
+    expect(outOversized).toContain('language-javascript');
+
+    // Tool call header directly above --- / +++ diff
+    const toolDiff = 'Edit src/file.ts\n--- a/src/file.ts\n+++ b/src/file.ts\n@@ -1,2 +1,2 @@\n-const a = 1;\n+const a = 2;\n';
+    const outToolDiff = formatMessageContent(toolDiff);
+    expect(outToolDiff).toContain('Edit src/file.ts');
+    expect(outToolDiff).toContain('language-diff');
+
+    // Generic code block (>12% code chars, >=50% lines ending in ; { } or // comments, not matching specific signature)
+    const genericBlock = '// custom dsl config\nfoo = { alpha: 1 };\nbar = { beta: 2 };\nbaz = { gamma: 3 };\n';
+    const outGeneric = formatMessageContent(genericBlock);
+    expect(outGeneric).toContain('language-code');
+
+    // JSX / prototype snippet detected as javascript
+    const jsxSnippet = 'const comp = jsx("span", { children: "ok" });\nwindow.render(comp);';
+    const outJsx = formatMessageContent(jsxSnippet);
+    expect(outJsx).toContain('language-javascript');
+
+    // Git commit summary and files changed lines in terminal block
+    const gitCommit = '[develop a1b2c3d] Fix coverage\n 3 files changed, 12 insertions(+)\n$ echo done\n';
+    const outCommit = formatMessageContent(gitCommit);
+    expect(outCommit).toContain('language-bash');
+  });
 });

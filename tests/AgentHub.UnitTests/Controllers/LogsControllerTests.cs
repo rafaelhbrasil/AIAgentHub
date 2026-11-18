@@ -35,7 +35,7 @@ public class LogsControllerTests
     [Fact]
     public async Task GetTail_WhenFound_ReturnsOk()
     {
-        var tail = new LogTailDto("app-2026-09-07.log", 2, new[] { "line 1", "line 2" });
+        var tail = new LogTailDto("app-2026-09-07.log", 2, ["line 1", "line 2"]);
         _ = _logService.GetLogTailAsync("app-2026-09-07.log", 200, Arg.Any<CancellationToken>())
             .Returns(tail);
 

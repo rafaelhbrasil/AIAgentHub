@@ -13,10 +13,10 @@ public sealed class GitCliService(IProcessExecutor processExecutor) : IGitServic
 
     private static string? ResolveGitPath() => CliProviderBase.FindExecutable("git");
 
-    private async Task<ProcessCommandResult> RunGitAsync(string arguments, string? workingDirectory = null, CancellationToken cancellationToken = default, string? title = null)
+    private async Task<ProcessCommandResult> RunGitAsync(string arguments, string? workingDirectory = null, CancellationToken cancellationToken = default)
     {
         var gitPath = ResolveGitPath() ?? "git";
-        return await _processExecutor.RunCommandAsync(gitPath, arguments, workingDirectory, cancellationToken, title ?? $"Git {arguments}");
+        return await _processExecutor.RunCommandAsync(gitPath, arguments, workingDirectory, $"Git {arguments}", cancellationToken);
     }
 
     public async Task<GitStatusDto> GetStatusAsync(string workspacePath, CancellationToken cancellationToken = default)
@@ -486,12 +486,9 @@ public sealed class GitCliService(IProcessExecutor processExecutor) : IGitServic
             modContent = await File.ReadAllTextAsync(fullPath, cancellationToken);
         }
 
-        if (origContent == null && modContent == null)
-        {
-            return null;
-        }
-
-        return (origContent, modContent);
+        return origContent == null && modContent == null
+            ? null
+            : (origContent, modContent);
     }
 
     private async Task<(string? OrigContent, string? ModContent)?> GetHistoricalCommitDiffContentAsync(

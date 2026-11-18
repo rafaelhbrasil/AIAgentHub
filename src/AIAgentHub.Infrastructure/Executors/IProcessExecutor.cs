@@ -11,7 +11,7 @@ public record ProcessCommandResult(int ExitCode, string Output, string Error);
 
 public interface IProcessExecutor
 {
-    public Task ExecuteAsync(
+    Task ExecuteAsync(
         string displayName,
         string executableName,
         string arguments,
@@ -19,15 +19,15 @@ public interface IProcessExecutor
         IPromptLogger promptLogger,
         CliExecutionOptions options);
 
-    public Task<ProcessCommandResult> RunCommandAsync(
+    Task<ProcessCommandResult> RunCommandAsync(
         string executable,
         string arguments,
         string? workingDirectory = null,
-        CancellationToken cancellationToken = default,
-        string? operationTitle = null);
+        string? operationTitle = null,
+        CancellationToken cancellationToken = default);
 
-    public bool AbortProcess(Guid conversationId);
-    public bool IsRunning(Guid conversationId);
+    bool AbortProcess(Guid conversationId);
+    bool IsRunning(Guid conversationId);
 }
 
 public abstract class ProcessExecutorBase : IProcessExecutor
@@ -48,8 +48,8 @@ public abstract class ProcessExecutorBase : IProcessExecutor
         string executable,
         string arguments,
         string? workingDirectory = null,
-        CancellationToken cancellationToken = default,
-        string? operationTitle = null);
+        string? operationTitle = null,
+        CancellationToken cancellationToken = default);
 
     protected ProcessRegistrationScope StartProcess(ProcessStartInfo startInfo, Guid conversationId)
     {
@@ -81,11 +81,6 @@ public abstract class ProcessExecutorBase : IProcessExecutor
             return true;
         }
         return false;
-    }
-
-    [Obsolete("Process execution is now supported cross-platform (Windows, Linux, macOS).")]
-    protected virtual void EnsureWindowsPlatform(string executorTypeName)
-    {
     }
 
     protected virtual string ResolveExecutablePath(string executableName) => CliProviderBase.FindExecutable(executableName) ?? executableName;

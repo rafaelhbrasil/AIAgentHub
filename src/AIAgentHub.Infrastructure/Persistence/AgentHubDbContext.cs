@@ -62,7 +62,7 @@ public sealed class AgentHubDbContext(DbContextOptions<AgentHubDbContext> option
                 _ = sb.Property(s => s.IgnoredFiles)
                     .HasConversion(
                         v => string.Join(';', v),
-                        v => v.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).ToList(),
+                        v => v.Split(';', StringSplitOptions.RemoveEmptyEntries).ToList(),
                         stringListComparer);
             });
 
@@ -163,7 +163,7 @@ public sealed class AgentHubDbContext(DbContextOptions<AgentHubDbContext> option
             _ = b.Property(s => s.SelectedInterfaces)
                 .HasConversion(
                     v => string.Join(';', v),
-                    v => v.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).ToList(),
+                    v => v.Split(';', StringSplitOptions.RemoveEmptyEntries).ToList(),
                     stringListComparer);
         });
 

@@ -7,8 +7,8 @@ namespace AIAgentHub.Infrastructure.Certificates;
 
 public interface ICertificateManager
 {
-    public X509Certificate2 GetOrCreateSelfSignedCertificate();
-    public string GetCertificatePath();
+    X509Certificate2 GetOrCreateSelfSignedCertificate();
+    string GetCertificatePath();
 }
 
 public sealed class CertificateManager : ICertificateManager

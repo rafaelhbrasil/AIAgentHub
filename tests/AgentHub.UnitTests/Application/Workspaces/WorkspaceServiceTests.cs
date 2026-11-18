@@ -81,4 +81,44 @@ public sealed class WorkspaceServiceTests
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync(request));
         Assert.Contains("protected system folder", ex.Message);
     }
+
+    [Fact]
+    public async Task WorkspaceService_Clone_Favorite_And_Archive_HandleValidAndErrorPaths()
+    {
+        var repo = Substitute.For<IWorkspaceRepository>();
+        var fs = Substitute.For<IFilesystemService>();
+        var validator = Substitute.For<ISystemPathValidator>();
+        var providerMgr = Substitute.For<AIAgentHub.Application.Providers.IProviderManager>();
+        var gitService = Substitute.For<AIAgentHub.Application.Git.IGitService>();
+
+        var serviceWithoutGit = new WorkspaceService(repo, fs, validator, providerMgr, null);
+        _ = await Assert.ThrowsAsync<ArgumentException>(() => serviceWithoutGit.CloneAsync(new CloneWorkspaceRequest("", @"D:\Temp\r")));
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(() => serviceWithoutGit.CloneAsync(new CloneWorkspaceRequest("https://example.com/r.git", @"D:\Temp\r")));
+
+        var service = new WorkspaceService(repo, fs, validator, providerMgr, gitService);
+        _ = gitService.CloneAsync("https://example.com/fail.git", Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new AIAgentHub.Application.Git.GitOperationResult(false, "", "Auth failed"));
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(() => service.CloneAsync(new CloneWorkspaceRequest("https://example.com/fail.git", @"D:\Temp\r")));
+
+        _ = gitService.CloneAsync("https://example.com/ok.git", Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new AIAgentHub.Application.Git.GitOperationResult(true, "Cloned", null));
+        _ = providerMgr.GetAllAsync(Arg.Any<CancellationToken>())
+            .Returns([new AIAgentHub.Domain.Providers.ProviderInfo { Id = "claude", Status = AIAgentHub.Domain.Providers.ProviderStatus.Ready }]);
+        _ = fs.SuggestWorkspaceName(Arg.Any<string>()).Returns("ok");
+
+        var cloned = await service.CloneAsync(new CloneWorkspaceRequest("https://example.com/ok.git", Path.Combine(Path.GetTempPath(), "clone_ws")));
+        Assert.Equal("ok", cloned.Name);
+        Assert.Equal("claude", cloned.Settings.DefaultProviderId);
+
+        var ws = Workspace.Create("FavWs", Path.GetTempPath());
+        _ = repo.GetByIdAsync(ws.Id, Arg.Any<CancellationToken>()).Returns(ws);
+
+        var fav = await service.SetFavoriteAsync(ws.Id, true);
+        Assert.True(fav.IsFavorite);
+        var arch = await service.SetArchivedAsync(ws.Id, true);
+        Assert.True(arch.IsArchived);
+
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => service.SetFavoriteAsync(Guid.NewGuid(), true));
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => service.SetArchivedAsync(Guid.NewGuid(), true));
+    }
 }

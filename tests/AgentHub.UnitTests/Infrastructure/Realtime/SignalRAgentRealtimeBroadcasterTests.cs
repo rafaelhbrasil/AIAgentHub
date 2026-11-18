@@ -96,4 +96,41 @@ public class SignalRAgentRealtimeBroadcasterTests
             Arg.Is<object?[]>(args => args.Length == 1),
             Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task SendProviderStatus_DiffCreated_PermissionRequested_And_HubJoinLeave_Work()
+    {
+        var broadcaster = new SignalRAgentRealtimeBroadcaster(_hubContext);
+        var convId = Guid.NewGuid();
+
+        await broadcaster.SendProviderStatusChangedAsync("claude", AIAgentHub.Domain.Providers.ProviderStatus.Ready);
+        await _allProxy.Received(1).SendCoreAsync("providerStatusChanged", Arg.Any<object?[]>(), Arg.Any<CancellationToken>());
+
+        var fc = AIAgentHub.Domain.FileChanges.FileChange.Create(convId, "a.ts", AIAgentHub.Domain.FileChanges.FileChangeType.Modified);
+        await broadcaster.SendDiffCreatedAsync(convId, fc, "admin");
+        await _groupProxy.Received(1).SendCoreAsync("diffCreated", Arg.Any<object?[]>(), Arg.Any<CancellationToken>());
+
+        var perm = AIAgentHub.Domain.Permissions.PermissionRequest.Create(convId, "claude", AIAgentHub.Domain.Permissions.PermissionType.CommandExecution, "ls", "list");
+        await broadcaster.SendPermissionRequestedAsync(perm, "admin");
+        await _groupProxy.Received(1).SendCoreAsync("permissionRequested", Arg.Any<object?[]>(), Arg.Any<CancellationToken>());
+
+        var groups = Substitute.For<IGroupManager>();
+        var hubContext = Substitute.For<HubCallerContext>();
+        _ = hubContext.ConnectionId.Returns("conn-1");
+        _ = hubContext.UserIdentifier.Returns("admin");
+        var hub = new AgentHubHub { Groups = groups, Context = hubContext };
+
+        await hub.JoinConversation(convId.ToString());
+        await groups.Received(1).AddToGroupAsync("conn-1", $"usr_admin_conv_{convId}", Arg.Any<CancellationToken>());
+        await groups.Received(1).AddToGroupAsync("conn-1", $"conv_{convId}", Arg.Any<CancellationToken>());
+
+        await hub.LeaveConversation(convId.ToString());
+        await groups.Received(1).RemoveFromGroupAsync("conn-1", $"usr_admin_conv_{convId}", Arg.Any<CancellationToken>());
+        await groups.Received(1).RemoveFromGroupAsync("conn-1", $"conv_{convId}", Arg.Any<CancellationToken>());
+
+        await hub.JoinConversation("RAW-ID");
+        await groups.Received(1).AddToGroupAsync("conn-1", "conv_raw-id", Arg.Any<CancellationToken>());
+        await hub.LeaveConversation("RAW-ID");
+        await groups.Received(1).RemoveFromGroupAsync("conn-1", "conv_raw-id", Arg.Any<CancellationToken>());
+    }
 }

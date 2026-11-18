@@ -119,4 +119,30 @@ public sealed class ConversationServiceTests
         Assert.Equal("Older Conversation", list[0].Title);
         Assert.Equal("Newer Conversation", list[1].Title);
     }
+
+    [Fact]
+    public async Task ConversationService_SetPinned_And_CreateWithFallbackProvider_Work()
+    {
+        var convRepo = Substitute.For<IConversationRepository>();
+        var wsRepo = Substitute.For<IWorkspaceRepository>();
+        var providerMgr = Substitute.For<AIAgentHub.Application.Providers.IProviderManager>();
+        var tracker = new AIAgentHub.Application.Execution.ActiveExecutionTracker();
+        var service = new ConversationService(convRepo, wsRepo, providerMgr, tracker);
+
+        var wsId = Guid.NewGuid();
+        var ws = Workspace.Create("WS", Path.GetTempPath(), WorkspaceOrigin.Server, new WorkspaceSettings { DefaultProviderId = null });
+        _ = wsRepo.GetByIdAsync(wsId, Arg.Any<CancellationToken>()).Returns(ws);
+        _ = providerMgr.GetAllAsync(Arg.Any<CancellationToken>())
+            .Returns([new AIAgentHub.Domain.Providers.ProviderInfo { Id = "codex", Status = AIAgentHub.Domain.Providers.ProviderStatus.Ready }]);
+
+        var created = await service.CreateAsync(new CreateConversationRequest(wsId, "Auto Provider", null));
+        Assert.Equal("codex", created.ProviderId);
+
+        var conv = Conversation.Create(wsId, "PinMe", "codex");
+        _ = convRepo.GetByIdAsync(conv.Id, Arg.Any<CancellationToken>()).Returns(conv);
+        var pinned = await service.SetPinnedAsync(conv.Id, true);
+        Assert.True(pinned.IsPinned);
+
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => service.SetPinnedAsync(Guid.NewGuid(), true));
+    }
 }

@@ -32,8 +32,8 @@ public sealed class TestProcessExecutor : IProcessExecutor
         string executable,
         string arguments,
         string? workingDirectory = null,
-        CancellationToken cancellationToken = default,
-        string? operationTitle = null) => Task.FromResult(new ProcessCommandResult(0, "mock-output", string.Empty));
+        string? operationTitle = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new ProcessCommandResult(0, "mock-output", string.Empty));
 
     public bool AbortProcess(Guid conversationId) => true;
     public bool IsRunning(Guid conversationId) => false;

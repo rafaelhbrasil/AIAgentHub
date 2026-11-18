@@ -32,8 +32,19 @@ public sealed class ContentRendererTests
         var textResult = await textRenderer.RenderAsync("file.txt", System.Text.Encoding.UTF8.GetBytes("plain text"));
         Assert.Equal("text/plain", textResult.ContentType);
 
-        var manager = new ContentRenderingManager(new IContentRenderer[] { mdRenderer, jsonRenderer, xmlRenderer, yamlRenderer, textRenderer });
+        var manager = new ContentRenderingManager(new IContentRenderer[] { mdRenderer, jsonRenderer, xmlRenderer, yamlRenderer, textRenderer, new ImageContentRenderer() });
+        Assert.Equal(6, manager.GetRegisteredRenderers().Count);
+
         var managedResult = await manager.RenderFileAsync("unknown.xyz", System.Text.Encoding.UTF8.GetBytes("fallback text"));
         Assert.Equal("FallbackRenderer", managedResult.RendererName);
+
+        var binaryBytes = new byte[] { 0, 1, 2, 0, 255 };
+        var binaryResult = await manager.RenderFileAsync("archive.bin", binaryBytes);
+        Assert.True(binaryResult.IsBinary);
+        Assert.Equal("FallbackRenderer", binaryResult.RendererName);
+
+        var imgResult = await manager.RenderFileAsync("pic.png", [137, 80, 78, 71]);
+        Assert.Equal("ImageRenderer", imgResult.RendererName);
+        Assert.True(imgResult.IsBinary);
     }
 }

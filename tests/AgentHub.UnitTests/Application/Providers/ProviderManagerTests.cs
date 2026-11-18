@@ -213,4 +213,35 @@ public sealed class ProviderManagerTests
         Assert.Contains(models, m => m.Id == "default" && m.IsDefault);
         _ = await provider.DidNotReceive().GetModelsAsync(Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task UpdateProviderSettingsAsync_UpdatesDetectionRecordAndModelSettings()
+    {
+        var provider = Substitute.For<IProvider>();
+        _ = provider.Id.Returns("testprov");
+        _ = provider.DisplayName.Returns("Test Provider");
+        _ = provider.DetectAsync(Arg.Any<CancellationToken>())
+            .Returns(new ProviderInfo { Id = "testprov", DisplayName = "Test Provider", Status = ProviderStatus.Ready, IsInstalled = true });
+
+        var modelSettingRepo = Substitute.For<IProviderModelSettingRepository>();
+        var detectionRepo = Substitute.For<IProviderDetectionRecordRepository>();
+        var record = new ProviderDetectionRecord { ProviderId = "testprov", Status = ProviderStatus.Ready };
+        _ = detectionRepo.GetByProviderIdAsync("testprov", Arg.Any<CancellationToken>()).Returns(record);
+
+        var manager = new ProviderManager([provider], () => modelSettingRepo, () => detectionRepo);
+
+        await manager.UpdateProviderSettingsAsync(
+            "testprov",
+            isHidden: true,
+            defaultModelId: "m2",
+            defaultEffort: "high",
+            modelStates: new Dictionary<string, bool> { ["m2"] = true });
+
+        Assert.True(record.IsHidden);
+        Assert.Equal("m2", record.DefaultModelId);
+        Assert.Equal("high", record.DefaultEffort);
+        await detectionRepo.Received(1).UpsertAsync(record, Arg.Any<CancellationToken>());
+        await modelSettingRepo.Received(1).UpdateSettingsAsync("testprov", Arg.Any<Dictionary<string, bool>>(), Arg.Any<CancellationToken>());
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => manager.UpdateProviderSettingsAsync("missing", true, null, null));
+    }
 }

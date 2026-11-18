@@ -116,8 +116,14 @@ public sealed class PromptLogger : IPromptLogger
             case ProviderStatus.Discontinued:
                 _logger.LogWarning("Provider {ProviderName} status: Discontinued. {Details}", providerName, message ?? string.Empty);
                 break;
-            default:
+            case ProviderStatus.Running:
+                _logger.LogInformation("Provider {ProviderName} status: Running. {Details}", providerName, message ?? string.Empty);
+                break;
+            case ProviderStatus.Error:
                 _logger.LogError("Provider {ProviderName} status: Error. {Details}", providerName, message ?? string.Empty);
+                break;
+            default:
+                _logger.LogError("Provider {ProviderName} status: {Status}. {Details}", providerName, status, message ?? string.Empty);
                 break;
         }
     }
