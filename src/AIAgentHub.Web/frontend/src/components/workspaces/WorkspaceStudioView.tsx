@@ -221,6 +221,7 @@ export const WorkspaceStudioView: React.FC<WorkspaceStudioViewProps> = ({
 
                   <ChatInputBar
                     onSend={handleSendPrompt}
+                    workspaceId={workspace.id}
                     disabled={isSwitching}
                     isStreaming={isStreaming}
                     onAbort={handleAbort}

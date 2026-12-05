@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ConversationDetailDto } from '../../../types/conversation';
 import { useToast } from '../../../context/ToastContext';
 
@@ -31,17 +31,34 @@ export const StudioActionsDropdown: React.FC<StudioActionsDropdownProps> = ({
 }) => {
   const { showToast } = useToast();
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest('.studio-actions-dropdown-wrap')) {
+        onClose();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <>
-      <button
-        type="button"
-        className="dropdown-backdrop"
-        aria-label="Close actions menu"
-        onClick={onClose}
-      />
-      <div className="studio-actions-dropdown glass">
+    <div className="studio-actions-dropdown glass">
         <button
           type="button"
           className="dropdown-item"
@@ -169,6 +186,5 @@ export const StudioActionsDropdown: React.FC<StudioActionsDropdownProps> = ({
           </button>
         )}
       </div>
-    </>
   );
 };

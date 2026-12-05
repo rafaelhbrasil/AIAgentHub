@@ -5,6 +5,7 @@ import { apiFetch } from '../../services/apiClient';
 
 interface ChatInputBarProps {
   onSend: (prompt: string) => void;
+  workspaceId?: string;
   disabled?: boolean;
   isStreaming?: boolean;
   onAbort?: () => void;
@@ -13,6 +14,7 @@ interface ChatInputBarProps {
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onSend,
+  workspaceId,
   disabled,
   isStreaming,
   onAbort,
@@ -36,16 +38,19 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Fetch skills for autocomplete once
+  // Fetch skills for autocomplete whenever workspace context changes
   useEffect(() => {
-    apiFetch<SkillDto[]>('/api/v1/skills')
+    const endpoint = workspaceId
+      ? `/api/v1/skills?workspaceId=${encodeURIComponent(workspaceId)}`
+      : '/api/v1/skills';
+    apiFetch<SkillDto[]>(endpoint)
       .then((res) => {
         if (res.ok && res.data) {
           setSkills(res.data);
         }
       })
       .catch(() => {});
-  }, []);
+  }, [workspaceId]);
 
   const isMobileDevice = () => {
     return typeof window !== 'undefined' && (window.innerWidth <= 768 || 'ontouchstart' in window);
@@ -80,7 +85,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     const textBeforeCursor = currentText.slice(0, cursorPos);
 
     // Check for /skill (at start of text or after whitespace)
-    const skillMatch = /(?:^|\s)\/([a-zA-Z0-9_-]*)$/.exec(textBeforeCursor);
+    const skillMatch = /(?:^|\s)\/([a-zA-Z0-9_.:-]*)$/.exec(textBeforeCursor);
     if (skillMatch) {
       const matchStart = textBeforeCursor.length - skillMatch[1].length - 1;
       setAutocompleteState({
