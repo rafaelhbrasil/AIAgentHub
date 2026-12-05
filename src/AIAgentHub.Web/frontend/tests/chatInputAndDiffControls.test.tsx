@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { ChatInputBar } from '../src/components/workspaces/ChatInputBar';
 import { DiffControlsBar } from '../src/components/modals/diff/DiffControlsBar';
 import { StudioHeader } from '../src/components/workspaces/studio/StudioHeader';
+import { StudioActionsDropdown } from '../src/components/workspaces/studio/StudioActionsDropdown';
 import { ToastProvider } from '../src/context/ToastContext';
+import * as apiClient from '../src/services/apiClient';
 import { FileChangeDto, DiffChangeType } from '../src/types/diff';
 import { WorkspaceDto } from '../src/types/workspace';
 import { ConversationDetailDto } from '../src/types/conversation';
@@ -518,6 +520,109 @@ describe('ChatInputBar & DiffControlsBar & StudioHeader', () => {
 
       expect(html).toContain('disabled=""');
       expect(html).toContain('Cannot switch provider while command is running');
+    });
+  });
+
+  describe('Interactive Skill Autocomplete & StudioActionsDropdown', () => {
+    beforeEach(() => {
+      vi.restoreAllMocks();
+      window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    });
+
+    it('fetches workspace-scoped skills and shows / slash autocomplete dropdown on input', async () => {
+      const apiSpy = vi.spyOn(apiClient, 'apiFetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        data: [
+          { id: 's1', name: 'git-commit', description: 'Stage and commit changes', isEnabled: true },
+          { id: 's2', name: 'deploy', description: 'Deploy release build', isEnabled: true },
+        ],
+      } as any);
+
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      await act(async () => {
+        root.render(<ChatInputBar workspaceId="ws-99" onSend={vi.fn()} />);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      expect(apiSpy).toHaveBeenCalledWith('/api/v1/skills?workspaceId=ws-99');
+
+      const textarea = container.querySelector('#chatInput') as HTMLTextAreaElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      await act(async () => {
+        setter?.call(textarea, '/dep');
+        textarea.selectionStart = 4;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      const popover = container.querySelector('.chat-autocomplete-popover');
+      expect(popover).not.toBeNull();
+      expect(popover?.textContent).toContain('/deploy');
+      expect(popover?.textContent).toContain('Deploy release build');
+
+      const itemBtn = container.querySelector('.chat-autocomplete-item') as HTMLButtonElement;
+      expect(itemBtn).not.toBeNull();
+      await act(async () => itemBtn.click());
+      expect(textarea.value).toBe('/deploy ');
+
+      act(() => root.unmount());
+      container.remove();
+    });
+
+    it('renders StudioActionsDropdown without opaque backdrop button and closes on outside click or Escape', async () => {
+      const onClose = vi.fn();
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      await act(async () => {
+        root.render(
+          <ToastProvider>
+            <div className="studio-actions-dropdown-wrap">
+              <StudioActionsDropdown
+                isOpen={true}
+                onClose={onClose}
+                activeConversation={null}
+                workspaceId="ws-1"
+                onNewConversation={vi.fn()}
+                onOpenDiffs={vi.fn()}
+                onDownloadZip={vi.fn()}
+                onEffortChange={vi.fn()}
+                onDeleteConversation={vi.fn()}
+              />
+            </div>
+          </ToastProvider>
+        );
+      });
+
+      expect(container.querySelector('.dropdown-backdrop')).toBeNull();
+      expect(container.querySelector('.studio-actions-dropdown')).not.toBeNull();
+
+      // Clicking inside does not trigger outside close
+      await act(async () => {
+        container.querySelector('.studio-actions-dropdown')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      });
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Clicking outside closes
+      await act(async () => {
+        document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      // Escape closes
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(onClose).toHaveBeenCalledTimes(2);
+
+      act(() => root.unmount());
+      container.remove();
     });
   });
 });

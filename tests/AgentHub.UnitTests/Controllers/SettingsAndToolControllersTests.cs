@@ -1,5 +1,6 @@
 using AIAgentHub.Application.Execution;
 using AIAgentHub.Application.Security;
+using AIAgentHub.Application.Skills;
 using AIAgentHub.Domain.Mcp;
 using AIAgentHub.Domain.Permissions;
 using AIAgentHub.Domain.Repositories;
@@ -82,9 +83,12 @@ public sealed class SettingsAndToolControllersTests
         _ = Assert.IsType<OkObjectResult>(netCtrl.GetNetworkInterfaces());
 
         var skillRepo = Substitute.For<ISkillRepository>();
+        var skillDiscovery = Substitute.For<ISkillDiscoveryService>();
+        var workspaceRepo = Substitute.For<IWorkspaceRepository>();
         _ = skillRepo.GetAllAsync(Arg.Any<CancellationToken>()).Returns([new Skill { Name = "s1" }]);
-        var skillsCtrl = new SkillsController(skillRepo);
-        var skillsOk = Assert.IsType<OkObjectResult>(await skillsCtrl.GetAll(CancellationToken.None));
+        _ = skillDiscovery.DiscoverSkillsAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns([]);
+        var skillsCtrl = new SkillsController(skillRepo, skillDiscovery, workspaceRepo);
+        var skillsOk = Assert.IsType<OkObjectResult>(await skillsCtrl.GetAll(null, CancellationToken.None));
         _ = Assert.Single(Assert.IsType<IReadOnlyList<Skill>>(skillsOk.Value, exactMatch: false));
 
         var mcpRepo = Substitute.For<IMcpServerRepository>();

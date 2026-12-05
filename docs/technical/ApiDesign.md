@@ -397,10 +397,13 @@ POST /api/v1/mcps/{id}/enable
 
 ## Skills
 
+Returns registered and locally discovered skills (user-global `.agents/skills`, `.gemini/skills`, `.gemini/config/skills`, `.claude/skills`, `.codex/skills`, `.copilot/skills`, `.config/opencode/skills`, plus workspace-local `.agents/skills`, `.claude/skills`, `.gemini/skills`, `.github/skills` when `workspaceId` is supplied) for the chat `/` autocomplete and Tools view.
+
 Examples:
 
 ```
 GET /api/v1/skills
+GET /api/v1/skills?workspaceId={workspaceId}
 
 POST /api/v1/skills/{id}/enable
 

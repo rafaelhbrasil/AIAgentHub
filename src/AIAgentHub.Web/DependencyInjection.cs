@@ -8,6 +8,7 @@ using AIAgentHub.Application.Providers;
 using AIAgentHub.Application.Realtime;
 using AIAgentHub.Application.Rendering;
 using AIAgentHub.Application.Security;
+using AIAgentHub.Application.Skills;
 using AIAgentHub.Application.Workspaces;
 using AIAgentHub.Domain.Configuration;
 using AIAgentHub.Domain.Repositories;
@@ -19,6 +20,7 @@ using AIAgentHub.Infrastructure.Logging;
 using AIAgentHub.Infrastructure.Persistence;
 using AIAgentHub.Infrastructure.Providers;
 using AIAgentHub.Infrastructure.Realtime;
+using AIAgentHub.Infrastructure.Skills;
 using AIAgentHub.Infrastructure.Snapshots;
 
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -136,6 +138,7 @@ public static class DependencyInjection
         _ = services.AddScoped<IPermissionService, PermissionService>();
         _ = services.AddScoped<IExecutionOrchestrator, ExecutionOrchestrator>();
         _ = services.AddScoped<IGitService, GitCliService>();
+        _ = services.AddSingleton<ISkillDiscoveryService>(_ => new LocalSkillDiscoveryService());
 
         // 9. Real-time (SignalR)
         _ = services.AddSignalR().AddJsonProtocol(options =>

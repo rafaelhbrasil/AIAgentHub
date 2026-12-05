@@ -51,10 +51,10 @@ export const ChatAutocompletePopover: React.FC<ChatAutocompletePopoverProps> = (
             type: 'file',
           }));
 
-  // Scroll active item into view
+  // Scroll active item into view (+1 accounts for the sticky header child at index 0)
   useEffect(() => {
     if (containerRef.current) {
-      const activeEl = containerRef.current.children[selectedIndex] as HTMLElement;
+      const activeEl = containerRef.current.children[selectedIndex + 1] as HTMLElement | undefined;
       if (activeEl) {
         activeEl.scrollIntoView({ block: 'nearest' });
       }
@@ -126,6 +126,7 @@ export const ChatAutocompletePopover: React.FC<ChatAutocompletePopoverProps> = (
         return (
           <button
             type="button"
+            className="chat-autocomplete-item"
             key={item.id}
             onClick={() => onSelect(item)}
             style={{

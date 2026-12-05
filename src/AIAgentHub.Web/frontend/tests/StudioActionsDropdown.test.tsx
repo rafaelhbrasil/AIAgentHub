@@ -87,7 +87,10 @@ describe('StudioActionsDropdown', () => {
     await act(async () => (container.querySelector('#copyConvLinkBtn') as HTMLButtonElement).click());
     await act(async () => (container.querySelector('#copyConvIdBtn') as HTMLButtonElement).click());
     await act(async () => (container.querySelector('#deleteCurrentConvBtn') as HTMLButtonElement).click());
-    await act(async () => (container.querySelector('.dropdown-backdrop') as HTMLButtonElement).click());
+    expect(container.querySelector('.dropdown-backdrop')).toBeNull();
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
 
     const effortSelect = container.querySelector('#convEffortSelect') as HTMLSelectElement;
     await act(async () => {
