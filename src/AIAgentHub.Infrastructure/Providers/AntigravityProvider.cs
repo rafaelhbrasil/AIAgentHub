@@ -91,8 +91,9 @@ public sealed class AntigravityProvider(
 
     public override string BuildArguments(ProviderExecutionContext context)
     {
+        var prompt = ApplyDetachedExecutionInstruction(context.Prompt);
         var escapedWorkspace = context.WorkspacePath.Replace("\"", "\\\"");
-        var escapedPrompt = context.Prompt.Replace("\"", "\\\"");
+        var escapedPrompt = prompt.Replace("\"", "\\\"");
 
         var model = context.ModelId;
         if (!string.IsNullOrWhiteSpace(model) && model.Contains('\t'))

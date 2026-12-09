@@ -58,7 +58,22 @@ public abstract class CliProviderBase(
     protected CliExecutionOptions GetExecutionOptions() => _options.Value;
 
     public const string DetachedExecutionInstruction =
-        "[Instructions: When running any web application, dev server, dotnet project, or long-running service, always launch it as a detached background process using PowerShell (e.g. Start-Process -FilePath 'dotnet' -ArgumentList 'run' -WindowStyle Hidden; always launch via dotnet run to respect launchSettings.json ports) and return immediately without running sleep, wait loops, or post-startup curl/ping checks, so the command exits immediately without blocking.]";
+        "[Instructions: When running any web application, dev server, dotnet project, or long-running service, you MUST spawn a detached background process that escapes CLI Job Objects — NEVER set run_in_background=true and NEVER use Start-Process or built-in background/daemon tasks (all of those are killed when you exit). Execute ONE synchronous foreground command instead: on Windows PowerShell run Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'dotnet run'; CurrentDirectory = (Get-Location).Path }, or on Linux/macOS run nohup ... </dev/null >/dev/null 2>&1 &; always use dotnet run to respect launchSettings.json ports, and return immediately without sleep, wait loops, or curl/ping checks.]";
+
+    protected virtual IReadOnlyDictionary<string, string>? GetAdditionalEnvironmentVariables(ProviderExecutionContext context) => null;
+
+    protected bool ShouldInjectDetachedExecutionInstruction(string prompt) =>
+        ShouldInjectDetachedExecutionInstruction(prompt, GetDetachedExecutionTriggerWords());
+
+    protected string ApplyDetachedExecutionInstruction(string prompt) =>
+        ShouldInjectDetachedExecutionInstruction(prompt)
+            ? $"{DetachedExecutionInstruction} {prompt}"
+            : prompt;
+
+    protected string FormatDetachedExecutionSystemPromptFlag(string flag, string prompt) =>
+        ShouldInjectDetachedExecutionInstruction(prompt)
+            ? FormatFlag(flag, DetachedExecutionInstruction)
+            : string.Empty;
 
     public IReadOnlyList<string> GetDetachedExecutionTriggerWords()
     {
@@ -400,14 +415,41 @@ public abstract class CliProviderBase(
 
         var arguments = BuildArguments(context);
         var execOptions = GetExecutionOptions();
+        var executionContext = BuildExecutionContext(context);
 
         await _processExecutor.ExecuteAsync(
             DisplayName,
             ExecutableName,
             arguments,
-            context,
+            executionContext,
             _promptLogger,
             execOptions);
+    }
+
+    public ProviderExecutionContext BuildExecutionContext(ProviderExecutionContext context)
+    {
+        var extraEnv = GetAdditionalEnvironmentVariables(context);
+        return extraEnv is { Count: > 0 }
+            ? context with { EnvironmentVariables = MergeEnvironmentVariables(extraEnv, context.EnvironmentVariables) }
+            : context;
+    }
+
+    private static IReadOnlyDictionary<string, string>? MergeEnvironmentVariables(
+        IReadOnlyDictionary<string, string> providerEnv,
+        IReadOnlyDictionary<string, string>? contextEnv)
+    {
+        if (contextEnv is null || contextEnv.Count == 0)
+        {
+            return providerEnv;
+        }
+
+        var merged = new Dictionary<string, string>(providerEnv, StringComparer.Ordinal);
+        foreach (var kv in contextEnv)
+        {
+            merged[kv.Key] = kv.Value;
+        }
+
+        return merged;
     }
 
     public virtual Task<string> LaunchAuthenticationAsync(CancellationToken cancellationToken = default)

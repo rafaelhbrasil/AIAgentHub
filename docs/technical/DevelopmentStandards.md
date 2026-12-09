@@ -448,15 +448,19 @@ npm run release <profile> [version] [options]
 npm run release win64 0.1.0
 npm run release portable 0.1.0
 npm run release win64 0.1.0 -- --create-tag
+npm run release win64 0.1.0 -- --live
 ```
 
 The script:
-1. Resolves the publish profile from `src/AIAgentHub.Web/Properties/PublishProfiles/<profile>.pubxml` and dynamically reads the target destination path from its `<PublishUrl>` tag.
+1. Resolves the publish profile from `src/AIAgentHub.Web/Properties/PublishProfiles/<profile>.pubxml` and dynamically reads the target destination path from its `<PublishUrl>` tag (normalizing Windows/POSIX separators).
 2. Validates semantic version format (or auto-detects version from Git tag or `package.json` if omitted).
 3. Synchronizes version across `package.json`, `frontend/package.json`, `Directory.Build.props`, and `Changelog.md`.
-4. Runs full test suites (`dotnet test` and `npm test`).
+4. Runs deterministic test suites (`npm test -w aiagenthub-frontend`, `AgentHub.UnitTests`, and `AgentHub.IntegrationTests` filtered to `Category!=LiveProvider` in `Release` configuration unless `--skip-tests` is passed; pass `--live` to include `Category=LiveProvider` tests).
 5. Publishes release binaries via `dotnet publish -c Release /p:PublishProfile=<profile>`.
-6. Creates a versioned distribution archive (`archive/AIAgentHub-v<version>_<profile>.zip`) with an accompanying SHA-256 integrity checksum (`archive/SHA256.txt`).
+6. Creates a deterministic versioned distribution archive (`archive/AIAgentHub-v<version>_<profile>.zip`) stamped from Git tag/`HEAD` commit time -> `Changelog.md` release datetime -> `2026-01-01T00:00:00Z` fallback, with an accompanying SHA-256 checksum (`archive/SHA256.txt`).
+
+## Deploy Command
+Local deployments (`npm run deploy` / `npm run deploy:run` via `scripts/deploy.mjs`) execute the fast deterministic test gate (`npm test -w aiagenthub-frontend`, `AgentHub.UnitTests`, and `AgentHub.IntegrationTests` with `--filter Category!=LiveProvider`) before cleaning the publish folder and running `dotnet publish` (passing `--skip-tests` bypasses the test gate when explicitly needed).
 
 ---
 

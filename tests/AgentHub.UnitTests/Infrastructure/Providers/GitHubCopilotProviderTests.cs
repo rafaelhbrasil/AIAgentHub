@@ -10,7 +10,7 @@ namespace AgentHub.UnitTests.Infrastructure.Providers;
 
 public sealed class GitHubCopilotProviderTests
 {
-    private readonly IOptions<CliExecutionOptions> _options = Options.Create(new CliExecutionOptions { Headless = true });
+    private readonly IOptions<CliExecutionOptions> _options = Options.Create(new CliExecutionOptions { Headless = true, AuthCheckTimeoutSeconds = 30 });
     private readonly IPromptLogger _promptLogger = Substitute.For<IPromptLogger>();
     private readonly IProcessExecutor _executor = Substitute.For<IProcessExecutor>();
 
@@ -342,6 +342,66 @@ public sealed class GitHubCopilotProviderTests
 
         Assert.False(result.Success);
         Assert.Contains("Process crashed", result.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(30)]
+    public void GetAuthCheckTimeout_WhenPositive_ReturnsConfiguredDuration(int configuredSeconds)
+    {
+        // Arrange
+        var options = new CliExecutionOptions { AuthCheckTimeoutSeconds = configuredSeconds };
+
+        // Act
+        var timeout = options.GetAuthCheckTimeout();
+
+        // Assert
+        Assert.Equal(TimeSpan.FromSeconds(configuredSeconds), timeout);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task RunTestCommandAsync_WhenAuthCheckTimeoutNotConfigured_ThrowsInvalidOperationException(int configuredSeconds)
+    {
+        // Arrange
+        var options = Options.Create(new CliExecutionOptions { Headless = true, AuthCheckTimeoutSeconds = configuredSeconds });
+        var executor = Substitute.For<IProcessExecutor>();
+        var provider = new GitHubCopilotProvider(options, _promptLogger, executor);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => InvokeRunTestCommandAsync(provider, "copilot"));
+        Assert.Contains("AuthCheckTimeoutSeconds", ex.Message);
+        await executor.DidNotReceiveWithAnyArgs().RunCommandAsync(default!, default!, default, default, default);
+    }
+
+    [Fact]
+    public async Task RunTestCommandAsync_WhenCommandExceedsConfiguredAuthCheckTimeout_CancelsAndReturnsFailure()
+    {
+        // Arrange
+        var options = Options.Create(new CliExecutionOptions { Headless = true, AuthCheckTimeoutSeconds = 1 });
+        var executor = Substitute.For<IProcessExecutor>();
+        executor.RunCommandAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<string?>(),
+            Arg.Any<CancellationToken>(),
+            Arg.Any<string?>()
+        ).Returns(async callInfo =>
+        {
+            var token = callInfo.Arg<CancellationToken>();
+            await Task.Delay(TimeSpan.FromSeconds(10), token);
+            return new ProcessCommandResult(0, "pong", "");
+        });
+
+        var provider = new GitHubCopilotProvider(options, _promptLogger, executor);
+
+        // Act
+        var result = await InvokeRunTestCommandAsync(provider, "copilot");
+
+        // Assert
+        Assert.False(result.Success);
+        Assert.Contains("authentication check failed", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -281,12 +281,7 @@ public sealed class CodexCliProvider(
 
     public override string BuildArguments(ProviderExecutionContext context)
     {
-        var prompt = context.Prompt;
-        var triggerWords = GetDetachedExecutionTriggerWords();
-        if (ShouldInjectDetachedExecutionInstruction(prompt, triggerWords))
-        {
-            prompt = $"{DetachedExecutionInstruction} {prompt}";
-        }
+        var prompt = ApplyDetachedExecutionInstruction(context.Prompt);
 
         var escapedPrompt = prompt.Replace("\"", "\\\"");
         var modelArg = FormatFlag("--model", context.ModelId, skipDefaultModel: true);

@@ -30,3 +30,18 @@ export function formatAppVersion(version?: string): string {
   return `v${trimmed}`;
 }
 
+export interface ServerEndpointInfo {
+  protocol: 'HTTPS' | 'HTTP';
+  port: string;
+  isHttps: boolean;
+}
+
+export function getServerEndpointInfo(
+  loc: Pick<Location, 'protocol' | 'port'> = window.location
+): ServerEndpointInfo {
+  const isHttps = (loc?.protocol || '').toLowerCase() === 'https:';
+  const protocol: 'HTTPS' | 'HTTP' = isHttps ? 'HTTPS' : 'HTTP';
+  const port = loc?.port || (isHttps ? '443' : '80');
+  return { protocol, port, isHttps };
+}
+

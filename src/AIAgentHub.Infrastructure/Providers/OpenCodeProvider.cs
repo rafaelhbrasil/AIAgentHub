@@ -172,15 +172,9 @@ public sealed class OpenCodeProvider(
             ? FormatFlag("--session", context.ProviderSessionId)
             : FormatFlag("--title", $"agenthub-{context.ConversationId}");
 
-        var prompt = context.Prompt;
-        var triggerWords = GetDetachedExecutionTriggerWords();
-        if (ShouldInjectDetachedExecutionInstruction(prompt, triggerWords))
-        {
-            prompt = $"{DetachedExecutionInstruction} {prompt}";
-        }
+        var prompt = ApplyDetachedExecutionInstruction(context.Prompt);
 
         var escapedPrompt = prompt.Replace("\"", "\\\"");
-        var escapedWorkspace = context.WorkspacePath.Replace("\"", "\\\"");
 
         var model = context.ModelId;
         if (!string.IsNullOrWhiteSpace(model) && model.Contains('\t'))
@@ -188,7 +182,7 @@ public sealed class OpenCodeProvider(
             model = model.Split('\t')[0].Trim();
         }
 
-        return $"run --dir \"{escapedWorkspace}\" --agent agenthub --auto{FormatFlag("--model", model, skipDefaultModel: true)}{FormatFlag("--variant", context.Effort?.ToLowerInvariant())}{sessionArg} \"{escapedPrompt}\"";
+        return $"run --agent agenthub --auto{FormatFlag("--model", model, skipDefaultModel: true)}{FormatFlag("--variant", context.Effort?.ToLowerInvariant())}{sessionArg} \"{escapedPrompt}\"";
     }
 
     public override Task<IReadOnlyList<ModelInfo>> GetModelsAsync(CancellationToken cancellationToken = default) => TryFetchDynamicModelsAsync("models", cancellationToken);
@@ -208,12 +202,12 @@ public sealed class OpenCodeProvider(
                 mode: primary
                 ---
                 You are an AI assistant executing tasks inside AI Agent Hub.
-                When asked to run any project or application (including dotnet run, npm start, web servers, or services), NEVER run them directly as blocking foreground commands. ALWAYS launch them as detached background processes and return immediately without running sleep, wait loops, or post-startup curl/ping checks:
-                - On Windows (PowerShell): Start-Process -FilePath "dotnet" -ArgumentList "run" -WindowStyle Hidden (Do NOT use -NoNewWindow for background servers, and always use dotnet run so launchSettings.json ports are respected).
-                - On Linux / macOS (bash): nohup dotnet run > /dev/null 2>&1 & (or run with & in background so the command returns immediately).
+                When asked to run any project or application (including dotnet run, npm start, web servers, or services), NEVER run them directly as blocking foreground commands or daemon tasks. ALWAYS launch them as detached background processes outside CLI Job Objects and return immediately without running sleep, wait loops, or post-startup curl/ping checks:
+                - On Windows (PowerShell): Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'dotnet run'; CurrentDirectory = '<workspace>' } (always use dotnet run so launchSettings.json ports are respected; avoid Start-Process since it inherits CLI Job Objects).
+                - On Linux / macOS (bash): nohup dotnet run </dev/null >/dev/null 2>&1 & (so the command detaches and returns immediately).
                 """;
 
-            if (!File.Exists(file) || !File.ReadAllText(file).Contains("launchSettings.json", StringComparison.OrdinalIgnoreCase))
+            if (!File.Exists(file) || !File.ReadAllText(file).Contains("Win32_Process", StringComparison.OrdinalIgnoreCase))
             {
                 File.WriteAllText(file, desiredContent, System.Text.Encoding.UTF8);
             }

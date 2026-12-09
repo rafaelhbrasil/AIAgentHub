@@ -2,9 +2,10 @@ using Microsoft.Playwright;
 
 namespace AgentHub.IntegrationTests.Web.Playwright;
 
-public class ThemeVerificationTests
+[Collection("PlaywrightCollection")]
+public class ThemeVerificationTests(PlaywrightTestFixture fixture)
 {
-    private const string TargetUrl = "https://127.0.0.1:5432";
+    private readonly PlaywrightTestFixture _fixture = fixture;
     private readonly string _screenshotDir = Path.Combine(AppContext.BaseDirectory, "theme_screenshots");
 
     [Fact]
@@ -12,53 +13,30 @@ public class ThemeVerificationTests
     {
         _ = Directory.CreateDirectory(_screenshotDir);
 
+        var page = await _fixture.CreatePageAsync();
         try
         {
-            _ = Microsoft.Playwright.Program.Main(["install", "chromium"]);
-        }
-        catch { }
+            // 1. Navigate to running fixture server
+            _ = await page.GotoAsync(_fixture.ServerAddress);
+            _ = await page.WaitForSelectorAsync("#root", new PageWaitForSelectorOptions { Timeout = 15000 });
+            Assert.True(await page.Locator("#root").IsVisibleAsync());
 
-        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
-        {
-            Headless = true
-        });
-
-        var context = await browser.NewContextAsync(new BrowserNewContextOptions
-        {
-            IgnoreHTTPSErrors = true,
-            ViewportSize = new ViewportSize { Width = 1440, Height = 900 }
-        });
-
-        var page = await context.NewPageAsync();
-        page.Console += (_, msg) => Console.WriteLine($"[BROWSER {msg.Type}]: {msg.Text}");
-
-        // 1. Navigate to running server
-        _ = await page.GotoAsync(TargetUrl);
-        _ = await page.WaitForSelectorAsync("#root", new PageWaitForSelectorOptions { Timeout = 15000 });
-        Assert.True(await page.Locator("#root").IsVisibleAsync());
-
-        // 2. Login if on sign in page
-        var loginUser = page.Locator("#loginUsername");
-        if (await loginUser.IsVisibleAsync())
-        {
-            // First capture dark sign-in page
-            _ = await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(_screenshotDir, "00-signin-dark.png") });
-
-            // Switch to light theme on sign-in page if toggle exists
-            var initialThemeBtn = page.Locator(".theme-toggle-btn");
-            if (await initialThemeBtn.IsVisibleAsync())
+            // 2. Capture dark/light sign-in page if unauthenticated, then sign in via fixture helper
+            var loginUser = page.Locator("#loginUsername");
+            if (await loginUser.IsVisibleAsync())
             {
-                await initialThemeBtn.ClickAsync();
-                await page.WaitForTimeoutAsync(300);
-                _ = await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(_screenshotDir, "00b-signin-light.png") });
-            }
+                _ = await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(_screenshotDir, "00-signin-dark.png") });
 
-            await page.FillAsync("#loginUsername", "admin");
-            await page.FillAsync("#loginPassword", "123123");
-            await page.ClickAsync("#loginSubmitBtn");
-            await page.WaitForTimeoutAsync(1000);
-        }
+                var initialThemeBtn = page.Locator(".theme-toggle-btn");
+                if (await initialThemeBtn.IsVisibleAsync())
+                {
+                    await initialThemeBtn.ClickAsync();
+                    await page.WaitForTimeoutAsync(300);
+                    _ = await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(_screenshotDir, "00b-signin-light.png") });
+                }
+
+                await PlaywrightTestHelper.LoginIfRequiredAsync(page);
+            }
 
         // Wait for main app nav
         _ = await page.WaitForSelectorAsync("#mainNav, .theme-toggle-btn", new PageWaitForSelectorOptions { Timeout = 15000 });
@@ -178,5 +156,10 @@ public class ThemeVerificationTests
 
         Assert.True(File.Exists(Path.Combine(_screenshotDir, "01-dashboard-light.png")));
         Assert.True(File.Exists(Path.Combine(_screenshotDir, "05-settings-light.png")));
+        }
+        finally
+        {
+            await page.CloseAsync();
+        }
     }
 }

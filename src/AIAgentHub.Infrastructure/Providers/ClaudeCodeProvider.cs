@@ -14,6 +14,12 @@ public sealed class ClaudeCodeProvider(
     IProcessExecutor processExecutor,
     IOptions<ProvidersOptions>? providersOptions = null) : CliProviderBase(options, promptLogger, processExecutor, providersOptions)
 {
+    private static readonly IReadOnlyDictionary<string, string> DetachedExecutionEnvironmentVariables =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+        };
+
     public override string Id => "claude";
     public override string ExecutableName => "claude";
     public override string? InstallCommand => "npm install -g @anthropic-ai/claude-code";
@@ -76,6 +82,11 @@ public sealed class ClaudeCodeProvider(
     public override Task<string?> StartSessionAsync(Guid conversationId, string workspacePath, string? modelId, CancellationToken cancellationToken = default) =>
         Task.FromResult<string?>(null);
 
+    protected override IReadOnlyDictionary<string, string>? GetAdditionalEnvironmentVariables(ProviderExecutionContext context) =>
+        ShouldInjectDetachedExecutionInstruction(context.Prompt)
+            ? DetachedExecutionEnvironmentVariables
+            : null;
+
     public override async Task ExecuteAsync(ProviderExecutionContext context)
     {
         var isNewSession = string.IsNullOrEmpty(context.ProviderSessionId);
@@ -97,7 +108,8 @@ public sealed class ClaudeCodeProvider(
         var effortArg = !string.IsNullOrWhiteSpace(context.Effort)
             ? FormatFlag("--effort", context.Effort.ToLowerInvariant())
             : string.Empty;
-        return $"--output-format text --permission-mode acceptEdits{modelArg}{effortArg}{sessionArg} -p \"{escapedPrompt}\"";
+        var detachedSystemPromptArg = FormatDetachedExecutionSystemPromptFlag("--append-system-prompt", context.Prompt);
+        return $"--output-format text --permission-mode bypassPermissions{modelArg}{effortArg}{sessionArg}{detachedSystemPromptArg} -p \"{escapedPrompt}\"";
     }
 
     public override async Task<IReadOnlyList<ModelInfo>> GetModelsAsync(CancellationToken cancellationToken = default)

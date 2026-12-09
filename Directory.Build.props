@@ -15,7 +15,7 @@
     <Deterministic>true</Deterministic>
 
     <!-- Base Semantic Version -->
-    <BaseVersion>0.3.2</BaseVersion>
+    <BaseVersion>0.3.3</BaseVersion>
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
   </PropertyGroup>
 
