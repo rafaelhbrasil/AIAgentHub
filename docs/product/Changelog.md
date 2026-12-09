@@ -53,7 +53,7 @@ Security-related improvements.
 
 ---
 
-# [0.3.3] - 2026-12-09T01:36:05Z
+# [0.3.3] - 2026-12-09T01:54:00Z
 
 Patch release stabilizing detached background execution across CLI providers, Windows shim handling, and reproducible release packaging.
 

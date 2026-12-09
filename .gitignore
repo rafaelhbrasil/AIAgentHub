@@ -21,8 +21,9 @@ mono_crash.*
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
-# But keep product release/versioning documentation tracked
+# But keep product release/versioning documentation and release skill tracked
 !docs/product/releases/
+!.agents/skills/release/
 x64/
 x86/
 [Ww][Ii][Nn]32/
