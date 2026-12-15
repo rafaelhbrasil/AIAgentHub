@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync, spawnSync } from 'node:child_process';
 import { ZipArchive } from 'archiver';
+import { runAllTests } from './run-tests.mjs';
 
 // Enforce English language across all child processes (.NET CLI, MSBuild, Git, etc.)
 process.env.DOTNET_CLI_UI_LANGUAGE = 'en-US';
@@ -21,11 +22,14 @@ const args = process.argv.slice(2);
 let profile = null;
 let targetVersion = null;
 let skipTests = false;
+let includeLive = false;
 let createTag = false;
 
 for (const arg of args) {
   if (arg === '--skip-tests') {
     skipTests = true;
+  } else if (arg === '--live') {
+    includeLive = true;
   } else if (arg === '--create-tag' || arg === '-t') {
     createTag = true;
   } else if (arg === '-h' || arg === '--help') {
@@ -57,10 +61,12 @@ Examples:
   npm run release win64 0.1.0
   npm run release win64 0.1.0 -- --create-tag
   npm run release portable 0.1.0
+  npm run release win64 0.1.0 -- --live
   npm run release portable 0.2.0-beta.1 --skip-tests
 
 Options:
   --create-tag, -t         Create a local Git tag (e.g. v0.1.0) if it does not exist
+  --live                   Include live CLI provider tests (Category=LiveProvider)
   --skip-tests             Skip running test suites before publishing
   -h, --help               Show this help message
 `);
@@ -114,9 +120,10 @@ if (!publishUrl) {
   process.exit(1);
 }
 
-const targetPublishDir = path.isAbsolute(publishUrl)
-  ? publishUrl
-  : path.resolve(projectDir, publishUrl);
+const normalizedPublishUrl = publishUrl.replace(/[\\/]+/g, path.sep);
+const targetPublishDir = path.isAbsolute(normalizedPublishUrl)
+  ? normalizedPublishUrl
+  : path.resolve(projectDir, normalizedPublishUrl);
 
 // Auto-detect version if omitted
 if (!targetVersion) {
@@ -149,7 +156,8 @@ if (!semverRegex.test(targetVersion)) {
   process.exit(1);
 }
 
-// Validate Git tag vs HEAD state to guarantee reproducibility
+// Validate Git tag vs HEAD state and clean-tree hygiene to guarantee reproducibility
+let tagExistsForTarget = false;
 try {
   const tagName = `v${targetVersion}`;
   const tagResolve = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tagName}^{commit}`], { // NOSONAR - dev-only build script; hardcoding absolute path not portable across machines/CI
@@ -158,6 +166,7 @@ try {
   });
 
   if (tagResolve.status === 0 && tagResolve.stdout?.trim()) {
+    tagExistsForTarget = true;
     const tagCommit = tagResolve.stdout.trim();
     const headResolve = spawnSync('git', ['rev-parse', 'HEAD'], { // NOSONAR - dev-only build script; hardcoding absolute path not portable across machines/CI
       cwd: rootDir,
@@ -173,6 +182,16 @@ try {
       console.error(`  git checkout ${tagName}`);
       console.error(`  npm run release ${profile}\n`);
       process.exit(1);
+    }
+
+    const dirtyCheck = spawnSync('git', ['status', '--porcelain', '--untracked-files=no'], {
+      cwd: rootDir,
+      encoding: 'utf-8',
+    });
+    if (dirtyCheck.status === 0 && dirtyCheck.stdout?.trim()) {
+      console.warn(`\n⚠️  WARNING: Git tag '${tagName}' exists, but tracked files have uncommitted modifications:`);
+      console.warn(dirtyCheck.stdout.trimEnd());
+      console.warn('   Generated archive checksum may not match a clean checkout of the tag.\n');
     }
   }
 } catch { }
@@ -226,42 +245,20 @@ if (fs.existsSync(propsPath)) {
 const changelogPath = path.join(rootDir, 'docs', 'product', 'Changelog.md');
 if (fs.existsSync(changelogPath)) {
   let changelogContent = fs.readFileSync(changelogPath, 'utf-8');
-  const today = new Date().toISOString().split('T')[0];
+  const utcTimestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   if (changelogContent.includes('## [Unreleased]')) {
     changelogContent = changelogContent.replace(
       '## [Unreleased]',
-      `## [${targetVersion}] - ${today}`
+      `## [${targetVersion}] - ${utcTimestamp}`
     );
     fs.writeFileSync(changelogPath, changelogContent, 'utf-8');
-    console.log(`  ✓ docs/product/Changelog.md -> [${targetVersion}] - ${today}`);
+    console.log(`  ✓ docs/product/Changelog.md -> [${targetVersion}] - ${utcTimestamp}`);
   }
 }
 
 // 2. Run Test Suites
 if (!skipTests) {
-  console.log('\n🧪 Running test suites...');
-  
-  console.log('  ▶️ Frontend tests (vitest)...');
-  const feTest = spawnSync('npm', ['test', '-w', 'aiagenthub-frontend'], { // NOSONAR - dev-only build script; hardcoding absolute path not portable across machines/CI
-    stdio: 'inherit',
-    cwd: rootDir,
-    shell: true,
-  });
-  if (feTest.status !== 0) {
-    console.error('❌ Frontend tests failed! Aborting release.');
-    process.exit(feTest.status ?? 1);
-  }
-
-  console.log('  ▶️ Backend unit tests (dotnet test)...');
-  const beTest = spawnSync('dotnet', ['test', 'tests/AgentHub.UnitTests/AgentHub.UnitTests.csproj', '-c', 'Release'], { // NOSONAR - dev-only build script; hardcoding absolute path not portable across machines/CI
-    stdio: 'inherit',
-    cwd: rootDir,
-  });
-  if (beTest.status !== 0) {
-    console.error('❌ Backend unit tests failed! Aborting release.');
-    process.exit(beTest.status ?? 1);
-  }
-  console.log('  ✅ All tests passed.');
+  runAllTests(rootDir, 'release', { includeLive });
 }
 
 // 3. Publish Release Artifacts
@@ -306,16 +303,34 @@ if (publishResult.status !== 0) {
 
 console.log(`\n✅ dotnet publish succeeded -> ${targetPublishDir}`);
 
-// 3.1 Resolve release timestamp (from SOURCE_DATE_EPOCH, Git tag/commit, or fallback)
-function getReleaseTimestamp(version) {
-  if (process.env.SOURCE_DATE_EPOCH) {
-    const epoch = Number.parseInt(process.env.SOURCE_DATE_EPOCH, 10);
-    if (!Number.isNaN(epoch) && epoch > 0) {
-      const d = new Date(epoch * 1000);
-      console.log(`⏱️ Using release timestamp from SOURCE_DATE_EPOCH: ${d.toISOString()}`);
-      return d;
-    }
+// 3.1 Resolve release timestamp (from Git tag/HEAD, Changelog release datetime, or deterministic fallback)
+function getChangelogReleaseTimestamp(version) {
+  const changelogFile = path.join(rootDir, 'docs', 'product', 'Changelog.md');
+  if (!fs.existsSync(changelogFile)) {
+    return null;
   }
+
+  const content = fs.readFileSync(changelogFile, 'utf-8');
+  const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const versionPattern = new RegExp(
+    `^#{1,2}\\s*\\[${escapedVersion}\\]\\s*-\\s*(\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2}))?)`,
+    'm'
+  );
+  const dateMatch = content.match(versionPattern);
+  if (!dateMatch || !dateMatch[1]) {
+    return null;
+  }
+
+  const rawDate = dateMatch[1].includes('T')
+    ? dateMatch[1]
+    : `${dateMatch[1]}T00:00:00Z`;
+  const parsed = new Date(rawDate);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function getReleaseTimestamp(version, tagExists = false) {
+  let gitDate = null;
+  let targetRef = 'HEAD';
 
   try {
     const tagRef = `v${version}`;
@@ -324,34 +339,59 @@ function getReleaseTimestamp(version) {
       encoding: 'utf-8',
     });
 
-    const targetRef = (tagCheck.status === 0 && tagCheck.stdout?.trim()) ? tagRef : 'HEAD';
+    targetRef = (tagCheck.status === 0 && tagCheck.stdout?.trim()) ? tagRef : 'HEAD';
     const gitLog = spawnSync('git', ['log', '-1', '--format=%cI', targetRef], { // NOSONAR - dev-only build script; hardcoding absolute path not portable across machines/CI
       cwd: rootDir,
       encoding: 'utf-8',
     });
 
     if (gitLog.status === 0 && gitLog.stdout?.trim()) {
-      const gitDateStr = gitLog.stdout.trim();
-      const d = new Date(gitDateStr);
-      if (!Number.isNaN(d.getTime())) {
-        console.log(`⏱️ Using release timestamp from Git (${targetRef}): ${d.toISOString()}`);
-        return d;
+      const parsedGit = new Date(gitLog.stdout.trim());
+      if (!Number.isNaN(parsedGit.getTime())) {
+        gitDate = parsedGit;
       }
     }
   } catch { }
 
+  const changelogDate = getChangelogReleaseTimestamp(version);
+
+  if (gitDate && changelogDate && gitDate.getTime() !== changelogDate.getTime()) {
+    if (tagExists) {
+      console.error(`\n❌ Error: Release timestamp mismatch between Git tag '${targetRef}' and docs/product/Changelog.md!`);
+      console.error(`   Git (${targetRef}):      ${gitDate.toISOString()}`);
+      console.error(`   Changelog.md (v${version}): ${changelogDate.toISOString()}`);
+      console.error('   Update Changelog.md and the tagged commit (with GIT_COMMITTER_DATE) before packaging.\n');
+      process.exit(1);
+    }
+
+    console.warn(`\n⚠️  WARNING: Git ${targetRef} commit timestamp (${gitDate.toISOString()}) differs from docs/product/Changelog.md (${changelogDate.toISOString()}).`);
+    console.warn('   Align both with GIT_COMMITTER_DATE before creating the release tag so cloned and ZIP builds match.\n');
+  } else if (tagExists && !changelogDate) {
+    console.warn(`\n⚠️  WARNING: Tag 'v${version}' exists, but no dated '# [${version}] - <UTC>' entry was found in docs/product/Changelog.md.`);
+    console.warn('   Users building from a GitHub source ZIP without .git will not match the tagged archive checksum.\n');
+  }
+
+  if (gitDate) {
+    console.log(`⏱️ Using release timestamp from Git (${targetRef}): ${gitDate.toISOString()}`);
+    return gitDate;
+  }
+
+  if (changelogDate) {
+    console.log(`⏱️ Using release timestamp from docs/product/Changelog.md (v${version}): ${changelogDate.toISOString()}`);
+    return changelogDate;
+  }
+
   console.warn(`
-⚠️  WARNING: Git repository / tag commit timestamp not detected and SOURCE_DATE_EPOCH is not set.
+⚠️  WARNING: Git repository/tag commit timestamp not detected and no release datetime was found in docs/product/Changelog.md for v${version}.
    Using fallback deterministic timestamp: 2026-01-01T00:00:00Z.
-   Notice: If you are building from loose files rather than a cloned Git repository, the generated
-   release checksum may not match the official GitHub release. To produce bit-for-bit identical
-   checksums, please clone the Git repository with its tags or provide SOURCE_DATE_EPOCH.
+   Notice: If you are building from loose files without a release entry timestamp in Changelog.md,
+   the generated release checksum may not match the official GitHub release.
 `);
 
   return new Date('2026-01-01T00:00:00Z');
 }
 
-const releaseDate = getReleaseTimestamp(targetVersion);
+const releaseDate = getReleaseTimestamp(targetVersion, tagExistsForTarget);
 const rfc1123Date = releaseDate.toUTCString();
 
 // 3.2 Normalize ASP.NET Core staticwebassets manifest timestamps for deterministic builds
@@ -429,6 +469,32 @@ function generateSha256(filePath, checksumFilePath) {
   return hash;
 }
 
+function verifyArchiveIntegrity(zipFilePath, checksumFilePath, expectedHash) {
+  const stats = fs.statSync(zipFilePath);
+  if (stats.size <= 0) {
+    console.error(`\n❌ Error: Generated archive is empty: ${zipFilePath}\n`);
+    process.exit(1);
+  }
+
+  const verifiedHash = crypto.createHash('sha256').update(fs.readFileSync(zipFilePath)).digest('hex');
+  if (verifiedHash !== expectedHash) {
+    console.error(`\n❌ Error: SHA-256 verification mismatch after writing ${zipFilePath}!`);
+    console.error(`   Expected: ${expectedHash}`);
+    console.error(`   Actual:   ${verifiedHash}\n`);
+    process.exit(1);
+  }
+
+  const filename = path.basename(zipFilePath);
+  const checksumLines = fs.readFileSync(checksumFilePath, 'utf-8')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l.endsWith(`  ${filename}`));
+  if (checksumLines.length !== 1 || !checksumLines[0].startsWith(`${expectedHash}  `)) {
+    console.error(`\n❌ Error: Checksum entry in ${checksumFilePath} failed verification for ${filename}.\n`);
+    process.exit(1);
+  }
+}
+
 console.log(`\n📦 Creating release archive & checksum...`);
 const archiveDir = path.join(rootDir, 'archive');
 const zipFilename = `AIAgentHub-v${targetVersion}_${profile}.zip`;
@@ -440,6 +506,7 @@ await createZipArchive(targetPublishDir, resolvedZipPath);
 const stats = fs.statSync(resolvedZipPath);
 const sizeMb = (stats.size / (1024 * 1024)).toFixed(2);
 const sha256Hash = generateSha256(resolvedZipPath, resolvedChecksumPath);
+verifyArchiveIntegrity(resolvedZipPath, resolvedChecksumPath, sha256Hash);
 
 if (createTag) {
   const tagName = `v${targetVersion}`;

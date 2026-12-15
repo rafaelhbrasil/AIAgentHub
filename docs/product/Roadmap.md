@@ -291,6 +291,12 @@ The following ideas are candidates for future releases. They are not yet assigne
 
 - Add a word-wrap toggle button when diffing a file
 
+## Workspace App Process Management
+
+- **Managed Workspace Process Runner**: Allow AI Agent Hub (`AIAgentHub.Web`) to launch, monitor, and manage workspace applications and dev servers (reading `Properties/launchSettings.json`, `package.json` scripts, or custom commands) directly from the server process outside provider CLI Job Objects.
+- **UI Process Controls**: Add Start, Stop, and Restart actions, active PID/port/status indicators, and a live stdout/stderr log viewer in the Workspace / Studio UI.
+- **Optional Scoped Tool / MCP Integration**: Optionally expose the managed runner to compatible AI providers via a scoped local tool/MCP endpoint so agents can start and stop workspace apps deterministically while retaining prompt-level detached execution as the universal fallback.
+
 ---
 
 # Deferred Ideas

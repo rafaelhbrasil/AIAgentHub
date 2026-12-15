@@ -53,7 +53,30 @@ Security-related improvements.
 
 ---
 
-# [0.3.1] - 2026-10-22
+# [0.3.3] - 2026-12-09T01:54:00Z
+
+Patch release stabilizing detached background execution across CLI providers, Windows shim handling, and reproducible release packaging.
+
+## Fixed
+
+- **Detached CLI Execution Across Providers**: Updated `CliProviderBase.DetachedExecutionInstruction` across all active CLI adapters to spawn detached processes via `Win32_Process.Create` on Windows (`nohup` on POSIX) while forbidding `Start-Process` and `run_in_background=true`; configured `ClaudeCodeProvider` to use `--permission-mode bypassPermissions`, `--append-system-prompt`, and `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` on detached turns.
+- **Windows NPM Shim & Script Unwrapping**: Unwrapped `.ps1` scripts and npm `.cmd`/`.bat` shims directly to their target `.exe` or `node.exe <script>` in `ProcessExecutorBase` so multi-line prompts are not truncated by `cmd.exe`.
+- **Dynamic Protocol/Port Detection & UI Contrast**: Restored logo text color and detected endpoint protocol/port dynamically.
+
+## Changed
+
+- **Configurable Auth Check Timeout**: Added `AgentHub:CliExecution:AuthCheckTimeoutSeconds` (`30`s) in `appsettings.json` / `appsettings.Development.json` with fail-fast validation in `CliExecutionOptions` and `GitHubCopilotProvider`.
+- **Release & Deploy Pipeline Split**: Tagged `LiveProviderChatIntegrationTests` with `[Trait("Category", "LiveProvider")]` so `deploy` and default `release` run fast deterministic tests (`Category!=LiveProvider`, with `--live` opt-in for `release`), normalized Windows backslashes in `PublishUrl` for POSIX, and resolved release zip timestamps from Git tag/`HEAD` commit time, `Changelog.md` release datetimes, or the `2026-01-01T00:00:00Z` fallback.
+
+---
+
+# [0.3.2] - 2026-12-05T17:53:34Z
+
+Release syncing UI polish, skills updates, and updated technical architecture and development standards documentation.
+
+---
+
+# [0.3.1] - 2026-10-22T20:30:52Z
 
 Patch release fixing a database-reset bug that prevented the application from restarting after a full system reset.
 
@@ -63,7 +86,7 @@ Patch release fixing a database-reset bug that prevented the application from re
 
 ---
 
-# [0.3.0] - Workspace Developer Tools & Git
+# [0.3.0] - 2026-10-22T17:16:59Z - Workspace Developer Tools & Git
 
 ## Added
 
@@ -82,7 +105,19 @@ Patch release fixing a database-reset bug that prevented the application from re
 
 ---
 
-# [0.2.0] - Multi-Provider Flexibility & Chat DX
+# [0.2.2] - 2026-09-10T23:00:09Z
+
+Maintenance patch release (`v0.2.2`).
+
+---
+
+# [0.2.1] - 2026-09-03T21:21:15Z
+
+Maintenance patch release fixing usability, UI contrast, diff viewer, concurrency, and versioning, plus landing page comparison and deploy workflow updates.
+
+---
+
+# [0.2.0] - 2026-08-30T22:44:02Z - Multi-Provider Flexibility & Chat DX
 
 - **GitHub Copilot Provider**: Added official GitHub Copilot CLI (`@github/copilot`, `copilot`) integration with dynamic CLI model discovery, authentication probe testing, and multi-turn session persistence.
 - **Configurable Detached Execution Trigger Words & Intent Gating**: Added configurable trigger words (`AgentHub:CliExecution:DetachedExecutionTriggerWords` and provider-level `DetachedExecutionTriggerWords`) to intelligently inject detached background process rules into GitHub Copilot CLI prompts only when execution intent is detected, eliminating CLI runner deadlocks when launching persistent services while consuming 0 extra tokens on non-execution prompts.
@@ -114,9 +149,13 @@ Patch release fixing a database-reset bug that prevented the application from re
 - Fixed options dropdown menu clipping behind the conversation message pane on mobile by correcting stacking context z-indexes.
 - Fixed mobile viewport canvas scrolling, dead space below prompt input dock, and keyboard resizing by locking mobile document viewport and applying safe-area insets.
 
-# [0.1.0] - Initial MVP
+# [0.1.1] - 2026-08-29T02:23:04Z
 
-**Release Date:** TBD
+Patch release fixing diff path deduplication, rapid conversation switching, dynamic `PublishUrl` release resolution, and enforcing English locale across build/release scripts.
+
+---
+
+# [0.1.0] - 2026-08-27T01:42:59Z - Initial MVP
 
 The first public release establishes the architectural foundation of AI Agent Hub.
 

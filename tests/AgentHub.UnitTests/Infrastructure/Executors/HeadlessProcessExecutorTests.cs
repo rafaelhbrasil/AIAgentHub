@@ -150,4 +150,139 @@ public sealed class HeadlessProcessExecutorTests
         Assert.Contains("DiagnosticStderr", result);
         Assert.DoesNotContain("[Error]:", result);
     }
+
+    [Fact]
+    public void ResolveCommandInvocation_UnwrapsNpmExeShim()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "ShimTest_" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(tempDir);
+        try
+        {
+            var binDir = Path.Combine(tempDir, "node_modules", "@opencode", "cli", "bin");
+            _ = Directory.CreateDirectory(binDir);
+            var targetExe = Path.Combine(binDir, "opencode.exe");
+            File.WriteAllText(targetExe, string.Empty);
+
+            var shimPath = Path.Combine(tempDir, "opencode.cmd");
+            File.WriteAllText(shimPath, "\"%dp0%\\node_modules\\@opencode\\cli\\bin\\opencode.exe\"   %*\r\n");
+
+            var executor = new FixedPathExecutor(shimPath);
+            var (fileName, args) = executor.ResolveCommandInvocation("opencode", "run \"hello\nworld\"");
+
+            Assert.Equal(targetExe, fileName);
+            Assert.Equal("run \"hello\nworld\"", args);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void ResolveCommandInvocation_UnwrapsNpmNodeScriptShim()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "ShimTest_" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(tempDir);
+        try
+        {
+            var pkgDir = Path.Combine(tempDir, "node_modules", "@github", "copilot");
+            _ = Directory.CreateDirectory(pkgDir);
+            var targetScript = Path.Combine(pkgDir, "npm-loader.js");
+            File.WriteAllText(targetScript, string.Empty);
+            var localNode = Path.Combine(tempDir, "node.exe");
+            File.WriteAllText(localNode, string.Empty);
+
+            var shimPath = Path.Combine(tempDir, "copilot.cmd");
+            File.WriteAllText(shimPath, "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\@github\\copilot\\npm-loader.js\" %*\r\n");
+
+            var executor = new FixedPathExecutor(shimPath);
+            var (fileName, args) = executor.ResolveCommandInvocation("copilot", "-p \"ping\"");
+
+            Assert.Equal(localNode, fileName);
+            Assert.Equal($"\"{targetScript}\" -p \"ping\"", args);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void ResolveCommandInvocation_WrapsPs1AndFallsBackForGenericCmd()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "ShimTest_" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(tempDir);
+        try
+        {
+            var ps1Path = Path.Combine(tempDir, "tool.ps1");
+            File.WriteAllText(ps1Path, string.Empty);
+            var psExecutor = new FixedPathExecutor(ps1Path);
+            var (psExe, psArgs) = psExecutor.ResolveCommandInvocation("tool", "--flag");
+
+            Assert.True(psExe.EndsWith("pwsh.exe", StringComparison.OrdinalIgnoreCase) || psExe.EndsWith("powershell.exe", StringComparison.OrdinalIgnoreCase) || psExe.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains($"-File \"{ps1Path}\" --flag", psArgs);
+
+            var genericCmd = Path.Combine(tempDir, "custom.cmd");
+            File.WriteAllText(genericCmd, "@echo off\r\necho custom\r\n");
+            var cmdExecutor = new FixedPathExecutor(genericCmd);
+            var (cmdFile, cmdArgs) = cmdExecutor.ResolveCommandInvocation("custom", "--arg");
+
+            Assert.Equal(genericCmd, cmdFile);
+            Assert.Equal("--arg", cmdArgs);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void ApplyEnvironmentVariables_CopiesValidKeysAndIgnoresBlankKeysOrShellExecute()
+    {
+        // Arrange
+        var env = new Dictionary<string, string>
+        {
+            ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1",
+            [" "] = "ignored"
+        };
+        var directPsi = new System.Diagnostics.ProcessStartInfo { UseShellExecute = false };
+        var shellPsi = new System.Diagnostics.ProcessStartInfo { UseShellExecute = true };
+
+        // Act
+        TestEnvExecutor.CallApplyEnvironmentVariables(directPsi, env);
+        TestEnvExecutor.CallApplyEnvironmentVariables(shellPsi, env);
+        TestEnvExecutor.CallApplyEnvironmentVariables(directPsi, null);
+
+        // Assert
+        Assert.Equal("1", directPsi.EnvironmentVariables["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]);
+        Assert.False(directPsi.EnvironmentVariables.ContainsKey(" "));
+    }
+
+    private sealed class FixedPathExecutor(string fixedPath) : HeadlessProcessExecutor
+    {
+        protected override string ResolveExecutablePath(string executableName) => fixedPath;
+    }
+
+    private sealed class TestEnvExecutor : HeadlessProcessExecutor
+    {
+        public static void CallApplyEnvironmentVariables(
+            System.Diagnostics.ProcessStartInfo startInfo,
+            IReadOnlyDictionary<string, string>? environmentVariables) =>
+            ApplyEnvironmentVariables(startInfo, environmentVariables);
+    }
 }

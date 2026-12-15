@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 using AIAgentHub.Application.Providers;
 using AIAgentHub.Domain.Configuration;
@@ -85,6 +86,121 @@ public abstract class ProcessExecutorBase : IProcessExecutor
 
     protected virtual string ResolveExecutablePath(string executableName) => CliProviderBase.FindExecutable(executableName) ?? executableName;
 
+    public (string FileName, string Arguments) ResolveCommandInvocation(string executableName, string arguments)
+    {
+        var exePath = ResolveExecutablePath(executableName);
+        if (!OperatingSystem.IsWindows())
+        {
+            return (exePath, arguments);
+        }
+
+        if (exePath.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            var shellExe = CliProviderBase.FindExecutable("pwsh") ?? "powershell.exe";
+            var psArgs = string.IsNullOrWhiteSpace(arguments)
+                ? $"-NoProfile -ExecutionPolicy Bypass -File \"{exePath}\""
+                : $"-NoProfile -ExecutionPolicy Bypass -File \"{exePath}\" {arguments}";
+            return (shellExe, psArgs);
+        }
+
+        if ((exePath.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exePath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)) &&
+            File.Exists(exePath))
+        {
+            var unwrapped = TryUnwrapWindowsCmdShim(exePath, arguments);
+            if (unwrapped.HasValue)
+            {
+                return unwrapped.Value;
+            }
+        }
+
+        return (exePath, arguments);
+    }
+
+    private static (string FileName, string Arguments)? TryUnwrapWindowsCmdShim(string shimPath, string arguments)
+    {
+        var shimDir = Path.GetDirectoryName(shimPath);
+        if (string.IsNullOrEmpty(shimDir))
+        {
+            return null;
+        }
+
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines(shimPath);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            var line = lines[i].Trim();
+            if (string.IsNullOrEmpty(line))
+            {
+                continue;
+            }
+
+            // Pattern 1: npm native binary shim, e.g. "%dp0%\node_modules\@opencode\cli\bin\opencode.exe" %*
+            var exeMatch = Regex.Match(
+                line,
+                @"(?:^|\&\s*)""(?<target>[^""]+\.exe)""\s+%\*\s*$",
+                RegexOptions.IgnoreCase,
+                TimeSpan.FromSeconds(1));
+            if (exeMatch.Success)
+            {
+                var targetExe = ResolveShimRelativePath(shimDir, exeMatch.Groups["target"].Value);
+                if (File.Exists(targetExe))
+                {
+                    return (targetExe, arguments);
+                }
+            }
+
+            // Pattern 2: npm Node.js CLI shim, e.g. "%_prog%" "%dp0%\node_modules\@github\copilot\npm-loader.js" %*
+            var nodeMatch = Regex.Match(
+                line,
+                @"""(?<prog>[^""]*(?:_prog|node(?:\.exe)?)[^""]*)""\s+""(?<script>[^""]+\.(?:m?js|cjs))""\s+%\*\s*$",
+                RegexOptions.IgnoreCase,
+                TimeSpan.FromSeconds(1));
+            if (nodeMatch.Success)
+            {
+                var targetScript = ResolveShimRelativePath(shimDir, nodeMatch.Groups["script"].Value);
+                if (File.Exists(targetScript))
+                {
+                    var localNode = Path.Combine(shimDir, "node.exe");
+                    var nodeExe = File.Exists(localNode)
+                        ? localNode
+                        : (CliProviderBase.FindExecutable("node") ?? "node.exe");
+                    var nodeArgs = string.IsNullOrWhiteSpace(arguments)
+                        ? $"\"{targetScript}\""
+                        : $"\"{targetScript}\" {arguments}";
+                    return (nodeExe, nodeArgs);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string ResolveShimRelativePath(string shimDir, string rawPath)
+    {
+        var normalizedDir = shimDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var expanded = rawPath
+            .Replace("%~dp0\\", normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            .Replace("%~dp0/", normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            .Replace("%~dp0", normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            .Replace("%dp0%\\", normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            .Replace("%dp0%/", normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            .Replace("%dp0%", normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+        return Path.GetFullPath(expanded);
+    }
+
     protected static void LogPrompt(
         IPromptLogger promptLogger,
         string displayName,
@@ -125,6 +241,24 @@ public abstract class ProcessExecutorBase : IProcessExecutor
         }
 
         return psi;
+    }
+
+    protected static void ApplyEnvironmentVariables(
+        ProcessStartInfo startInfo,
+        IReadOnlyDictionary<string, string>? environmentVariables)
+    {
+        if (environmentVariables is null || startInfo.UseShellExecute)
+        {
+            return;
+        }
+
+        foreach (var kv in environmentVariables)
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Key))
+            {
+                startInfo.EnvironmentVariables[kv.Key] = kv.Value;
+            }
+        }
     }
 
     protected static void TryKillQuietly(Process process)

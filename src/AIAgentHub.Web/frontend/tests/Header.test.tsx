@@ -61,7 +61,7 @@ describe('Header Component', () => {
 
     expect(container.textContent).toContain('AI Agent Hub');
     expect(container.textContent).toContain('alice');
-    expect(container.textContent).toContain('HTTPS :5432');
+    expect(container.textContent).toContain('HTTP :3000');
 
     // Click workspaces tab
     const workspacesBtn = container.querySelector('button[data-tab="workspaces"]') as HTMLButtonElement;

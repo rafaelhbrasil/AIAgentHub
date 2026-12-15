@@ -21,6 +21,13 @@
   2. The `AgentHubDbContextModelSnapshot` and designer files must never have duplicate navigations or schema mismatches.
   3. Every migration change must be accompanied by running `DatabaseMigrationTests` to verify zero pending model changes (`HasPendingModelChanges() == false`) and clean step-by-step upgrade from previous versions.
 
+## Release Timestamp & Changelog Parity
+- Because `scripts/release.mjs` stamps deterministic archives from Git `refs/tags/v<version>`/`HEAD` commit committer time (`git log -1 --format=%cI`) when cloned, and falls back to `docs/product/Changelog.md` release datetimes when built from downloaded source archives without `.git`, both timestamps **must** match to the exact second:
+  1. Never create an annotated Git tag `v<version>` on a branch before squash-merging into `main`, and never amend or edit `Changelog.md` *after* creating the tag (amending changes the SHA while the tag remains on the old commit).
+  2. Pick a single UTC second-precision timestamp `T` (`yyyy-MM-ddTHH:mm:ssZ`), stamp `# [<version>] - <T>` in `docs/product/Changelog.md`, and perform the final commit / squash-merge onto `main` with `$env:GIT_COMMITTER_DATE = T` and `$env:GIT_AUTHOR_DATE = T` (always clearing both variables afterward).
+  3. Create the tag (`git tag -a v<version> -m "Release v<version>"`) on `main` only after verifying `git log -1 --format=%cI HEAD` matches `Changelog.md`.
+  4. Use `/release` (`.agents/skills/release/SKILL.md`) to automate this workflow consistently.
+
 ## Git Commit Policy
 - Never create git commits automatically after making changes unless:
   1. The user explicitly requests a commit (e.g., `/git-commit`, "commit this", etc.).

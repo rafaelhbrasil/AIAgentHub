@@ -67,6 +67,7 @@ public sealed class OpenCodeProviderTests
         Assert.Contains(CliProviderBase.DetachedExecutionInstruction, args);
         Assert.Contains("Please run the application in the background", args);
         Assert.Contains("--agent agenthub", args);
+        Assert.DoesNotContain("--dir", args);
     }
 
     [Fact]

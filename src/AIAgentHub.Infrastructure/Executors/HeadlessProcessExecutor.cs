@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 
 using AIAgentHub.Application.Providers;
 using AIAgentHub.Domain.Configuration;
-using AIAgentHub.Infrastructure.Providers;
 
 namespace AIAgentHub.Infrastructure.Executors;
 
@@ -18,13 +17,8 @@ public class HeadlessProcessExecutor : ProcessExecutorBase
         IPromptLogger promptLogger,
         CliExecutionOptions options)
     {
-        var exePath = ResolveExecutablePath(executableName);
-        if (OperatingSystem.IsWindows() && exePath.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
-        {
-            var shellExe = CliProviderBase.FindExecutable("pwsh") ?? "powershell.exe";
-            arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{exePath}\" {arguments}";
-            exePath = shellExe;
-        }
+        var (exePath, resolvedArgs) = ResolveCommandInvocation(executableName, arguments);
+        arguments = resolvedArgs;
 
         var startInfo = CreateStartInfo(
             exePath,
@@ -39,6 +33,7 @@ public class HeadlessProcessExecutor : ProcessExecutorBase
         var timeoutMinutes = options.TimeoutMinutes > 0 ? options.TimeoutMinutes : 10;
         var timeoutMs = timeoutMinutes * 60 * 1000;
         ConfigureTimeoutEnvironment(startInfo, timeoutMs);
+        ApplyEnvironmentVariables(startInfo, context.EnvironmentVariables);
 
         LogPrompt(
             promptLogger,
@@ -183,13 +178,8 @@ public class HeadlessProcessExecutor : ProcessExecutorBase
         string? operationTitle = null,
         CancellationToken cancellationToken = default)
     {
-        var exePath = ResolveExecutablePath(executable);
-        if (OperatingSystem.IsWindows() && exePath.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
-        {
-            var shellExe = CliProviderBase.FindExecutable("pwsh") ?? "powershell.exe";
-            arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{exePath}\" {arguments}";
-            exePath = shellExe;
-        }
+        var (exePath, resolvedArgs) = ResolveCommandInvocation(executable, arguments);
+        arguments = resolvedArgs;
 
         var startInfo = CreateStartInfo(
             fileName: exePath,

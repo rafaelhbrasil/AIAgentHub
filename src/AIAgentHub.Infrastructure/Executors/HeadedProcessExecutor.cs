@@ -91,8 +91,8 @@ public class HeadedProcessExecutor : ProcessExecutorBase
             var autoCloseScript = BuildAutoCloseScript(options.HeadedAutoCloseDelaySeconds, isWindows, isSession: true);
 
             var runnerContent = isWindows
-                ? BuildWindowsRunnerScript(exePath, arguments, logFilePath, autoCloseScript)
-                : BuildLinuxRunnerScript(exePath, arguments, logFilePath, autoCloseScript, doneFilePath).Replace("\r\n", "\n");
+                ? BuildWindowsRunnerScript(exePath, arguments, logFilePath, autoCloseScript, context.EnvironmentVariables)
+                : BuildLinuxRunnerScript(exePath, arguments, logFilePath, autoCloseScript, doneFilePath, context.EnvironmentVariables).Replace("\r\n", "\n");
             await File.WriteAllTextAsync(runnerScriptPath, runnerContent, Encoding.UTF8, context.CancellationToken);
             if (!isWindows)
             {
@@ -281,15 +281,21 @@ public class HeadedProcessExecutor : ProcessExecutorBase
             : $"\necho -e \"\\n=== [AI Agent Hub] {banner} ===\"\nexit $EXIT_CODE\n";
     }
 
-    private static string BuildWindowsRunnerScript(string exePath, string arguments, string logFilePath, string autoCloseScript)
+    private static string BuildWindowsRunnerScript(
+        string exePath,
+        string arguments,
+        string logFilePath,
+        string autoCloseScript,
+        IReadOnlyDictionary<string, string>? environmentVariables = null)
     {
         var escapedExeForPs = exePath.Replace("'", "''");
         var escapedLogFilePath = logFilePath.Replace("'", "''");
         var escapedArgsForPs = arguments.Replace("'", "''");
+        var envExports = BuildRunnerEnvironmentStatements(environmentVariables, isWindows: true);
 
         return $$"""
             [Console]::InputEncoding = [System.Text.Encoding]::UTF8; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;
-            Remove-Item env:ASPNETCORE_URLS -ErrorAction SilentlyContinue; Remove-Item env:ASPNETCORE_HTTPS_PORTS -ErrorAction SilentlyContinue; Remove-Item env:DOTNET_LAUNCH_PROFILE -ErrorAction SilentlyContinue;
+            Remove-Item env:ASPNETCORE_URLS -ErrorAction SilentlyContinue; Remove-Item env:ASPNETCORE_HTTPS_PORTS -ErrorAction SilentlyContinue; Remove-Item env:DOTNET_LAUNCH_PROFILE -ErrorAction SilentlyContinue;{{envExports}}
             $psi = New-Object System.Diagnostics.ProcessStartInfo
             $psi.FileName = 'cmd.exe'
             $psi.Arguments = '/c ""' + '{{escapedExeForPs}}' + '" ' + '{{escapedArgsForPs}}' + ' > "' + '{{escapedLogFilePath}}' + '" 2>&1"'
@@ -329,11 +335,18 @@ public class HeadedProcessExecutor : ProcessExecutorBase
             """;
     }
 
-    private static string BuildLinuxRunnerScript(string exePath, string arguments, string logFilePath, string autoCloseScript, string? doneFilePath = null)
+    private static string BuildLinuxRunnerScript(
+        string exePath,
+        string arguments,
+        string logFilePath,
+        string autoCloseScript,
+        string? doneFilePath = null,
+        IReadOnlyDictionary<string, string>? environmentVariables = null)
     {
         var trapDone = string.IsNullOrEmpty(doneFilePath)
             ? ""
             : $"trap 'EXIT_CODE=$?; echo \"$EXIT_CODE\" > \"{doneFilePath}\"' EXIT\n";
+        var envExports = BuildRunnerEnvironmentStatements(environmentVariables, isWindows: false);
 
         return $$"""
             #!/usr/bin/env bash
@@ -342,7 +355,7 @@ public class HeadedProcessExecutor : ProcessExecutorBase
             {{trapDone}}
             unset ASPNETCORE_URLS
             unset ASPNETCORE_HTTPS_PORTS
-            unset DOTNET_LAUNCH_PROFILE
+            unset DOTNET_LAUNCH_PROFILE{{envExports}}
             # Launch command in background and redirect output to log file
             "{{exePath}}" {{arguments}} > "$LOG_FILE" 2>&1 &
             CLI_PID=$!
@@ -383,6 +396,55 @@ public class HeadedProcessExecutor : ProcessExecutorBase
         catch (OperationCanceledException) { /* Non-fatal: log tail reading cancelled */ }
 
         return lastReadPosition;
+    }
+
+    private static string BuildRunnerEnvironmentStatements(
+        IReadOnlyDictionary<string, string>? environmentVariables,
+        bool isWindows)
+    {
+        if (environmentVariables is null || environmentVariables.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder();
+        foreach (var kv in environmentVariables)
+        {
+            if (string.IsNullOrWhiteSpace(kv.Key) || !IsSafeEnvironmentVariableName(kv.Key))
+            {
+                continue;
+            }
+
+            if (isWindows)
+            {
+                _ = sb.Append($" $env:{kv.Key} = '{kv.Value.Replace("'", "''")}';");
+            }
+            else
+            {
+                _ = sb.Append($"\nexport {kv.Key}='{kv.Value.Replace("'", "'\\''")}'");
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool IsSafeEnvironmentVariableName(string name)
+    {
+        if (name.Length == 0 || (!char.IsLetter(name[0]) && name[0] != '_'))
+        {
+            return false;
+        }
+
+        for (var i = 1; i < name.Length; i++)
+        {
+            var ch = name[i];
+            if (!char.IsLetterOrDigit(ch) && ch != '_')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
 

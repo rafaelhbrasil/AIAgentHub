@@ -27,10 +27,12 @@ public sealed class GitHubCopilotProvider(
 
     protected override async Task<TestCommandResult> RunTestCommandAsync(string exePath, CancellationToken cancellationToken)
     {
+        var authCheckTimeout = GetExecutionOptions().GetAuthCheckTimeout();
+
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+            timeoutCts.CancelAfter(authCheckTimeout);
 
             var result = await RunCommandAsync(exePath, "-p \"ping\" --allow-all-tools", null, "GitHub Copilot — Auth Check", timeoutCts.Token);
             var combined = $"{result.Output} {result.Error}".Trim();
@@ -75,12 +77,7 @@ public sealed class GitHubCopilotProvider(
 
     public override string BuildArguments(ProviderExecutionContext context)
     {
-        var prompt = context.Prompt;
-        var triggerWords = GetDetachedExecutionTriggerWords();
-        if (ShouldInjectDetachedExecutionInstruction(prompt, triggerWords))
-        {
-            prompt = $"{DetachedExecutionInstruction} {prompt}";
-        }
+        var prompt = ApplyDetachedExecutionInstruction(context.Prompt);
 
         var escapedPrompt = prompt.Replace("\"", "\\\"");
         var escapedWorkspace = context.WorkspacePath.Replace("\"", "\\\"");

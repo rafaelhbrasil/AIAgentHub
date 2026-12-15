@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme, ThemeMode } from '../../context/ThemeContext';
 import { apiFetch } from '../../services/apiClient';
-import { formatAppVersion } from '../../utils/formatting';
+import { formatAppVersion, getServerEndpointInfo } from '../../utils/formatting';
 
 export type NavTab = 'dashboard' | 'workspaces' | 'providers' | 'tools' | 'settings';
 
@@ -64,6 +64,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onNavigate }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [versionText, setVersionText] = useState<string>(BASE_APP_VERSION);
   const [versionTooltip, setVersionTooltip] = useState<string>('AI Agent Hub');
+  const endpoint = getServerEndpointInfo();
 
   useEffect(() => {
     apiFetch<SystemVersionInfo>('/api/v1/system/version')
@@ -155,9 +156,13 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onNavigate }) => {
             {renderThemeIcon(theme)}
           </button>
 
-          <div className="status-indicator online" id="serverStatus" title="Server online on HTTPS port 5432">
+          <div
+            className="status-indicator online"
+            id="serverStatus"
+            title={`Server online on ${endpoint.protocol} port ${endpoint.port}`}
+          >
             <span className="status-dot"></span>
-            <span className="status-label">HTTPS :5432</span>
+            <span className="status-label">{endpoint.protocol} :{endpoint.port}</span>
           </div>
 
           {isAuthenticated && (

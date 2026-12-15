@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync, spawn, spawnSync } from 'node:child_process';
+import { runAllTests } from './run-tests.mjs';
 
 // Enforce English language across all child processes (.NET CLI, MSBuild, Git, etc.)
 process.env.DOTNET_CLI_UI_LANGUAGE = 'en-US';
@@ -21,6 +22,7 @@ let foreground = false;
 let port = '5001';
 let protocol = 'https';
 let profile = 'FolderProfile';
+let skipTests = false;
 
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
@@ -28,6 +30,8 @@ for (let i = 0; i < args.length; i++) {
     run = true;
   } else if (arg === '-f' || arg === '--foreground') {
     foreground = true;
+  } else if (arg === '--skip-tests') {
+    skipTests = true;
   } else if (arg === '-p' || arg === '--port') {
     port = args[++i] || '5001';
   } else if (arg.startsWith('--port=')) {
@@ -61,10 +65,15 @@ Options:
   --http                   Shortcut for --protocol http
   --https                  Shortcut for --protocol https
   --profile <name>         Publish profile name (default: FolderProfile)
+  --skip-tests             Skip running test suites before publishing
   -h, --help               Show this help message
 `);
     process.exit(0);
   }
+}
+
+if (!skipTests) {
+  runAllTests(rootDir, 'deploy', { includeLive: false });
 }
 
 const projectDir = path.join(rootDir, 'src', 'AIAgentHub.Web');
@@ -83,9 +92,10 @@ if (fs.existsSync(pubxmlFile)) {
   }
 }
 
-const targetPublishDir = path.isAbsolute(publishUrl)
-  ? publishUrl
-  : path.resolve(projectDir, publishUrl);
+const normalizedPublishUrl = publishUrl.replace(/[\\/]+/g, path.sep);
+const targetPublishDir = path.isAbsolute(normalizedPublishUrl)
+  ? normalizedPublishUrl
+  : path.resolve(projectDir, normalizedPublishUrl);
 
 console.log(`📁 Target publish directory: ${targetPublishDir}`);
 

@@ -7,6 +7,7 @@ import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { FolderExplorerModal } from '../modals/FolderExplorerModal';
 import { isProviderOperational } from '../../utils/providerSort';
+import { getServerEndpointInfo } from '../../utils/formatting';
 
 interface DashboardViewProps {
   onOpenWorkspace: (workspaceId: string) => void;
@@ -111,6 +112,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenWorkspace })
     });
 
   const operationalCount = providers.filter(isProviderOperational).length;
+  const endpoint = getServerEndpointInfo();
 
   return (
     <div>
@@ -135,9 +137,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenWorkspace })
           <div className="card-title">
             Security & Port <span>🔒</span>
           </div>
-          <div className="card-subtitle">HTTPS Self-Signed TLS</div>
+          <div className="card-subtitle">
+            {endpoint.isHttps ? 'HTTPS Self-Signed TLS' : 'HTTP Local Connection'}
+          </div>
           <div className="stat-val" style={{ fontSize: '1.6rem' }}>
-            Port 5432
+            Port {endpoint.port}
           </div>
         </div>
       </div>

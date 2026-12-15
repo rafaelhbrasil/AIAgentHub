@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AIAgentHub.Application.Conversations;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AgentHub.IntegrationTests.Web.Chat;
 
+[Trait("Category", "LiveProvider")]
 public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProviderWebApplicationFactory>
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -95,13 +97,10 @@ public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProvide
             var turn1AssistantMsg = state1.Messages.FirstOrDefault(m => m.Role == MessageRole.Assistant);
             Assert.NotNull(turn1AssistantMsg);
 
-            // Skip if the live provider returned an API connection or credential error during live execution
-            if (turn1AssistantMsg.Content.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) ||
-                turn1AssistantMsg.Content.Contains("ConnectionRefused", StringComparison.OrdinalIgnoreCase) ||
-                turn1AssistantMsg.Content.Contains("API Error", StringComparison.OrdinalIgnoreCase) ||
-                turn1AssistantMsg.Metadata?.IsSuccess == false)
+            // Skip only on explicit billing/quota/unauthenticated responses; real execution errors must fail the test
+            if (IsProviderBillingOrQuotaError(turn1AssistantMsg.Content))
             {
-                Skip.If(true, $"Provider '{providerId}' returned an API execution error: {turn1AssistantMsg.Content}");
+                Skip.If(true, $"Provider '{providerId}' returned a billing/quota error: {turn1AssistantMsg.Content}");
                 return;
             }
 
@@ -207,10 +206,9 @@ public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProvide
             var turn1AssistantMsg = state1.Messages.FirstOrDefault(m => m.Role == MessageRole.Assistant);
             Assert.NotNull(turn1AssistantMsg);
 
-            if (turn1AssistantMsg.Content.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) ||
-                turn1AssistantMsg.Metadata?.IsSuccess == false)
+            if (IsProviderBillingOrQuotaError(turn1AssistantMsg.Content))
             {
-                Skip.If(true, $"Antigravity returned an API execution error: {turn1AssistantMsg.Content}");
+                Skip.If(true, $"Antigravity returned a billing/quota error: {turn1AssistantMsg.Content}");
                 return;
             }
 
@@ -242,10 +240,9 @@ public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProvide
             var turn2AssistantMsg = state2.Messages.LastOrDefault(m => m.Role == MessageRole.Assistant);
             Assert.NotNull(turn2AssistantMsg);
 
-            if (turn2AssistantMsg.Content.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) ||
-                turn2AssistantMsg.Metadata?.IsSuccess == false)
+            if (IsProviderBillingOrQuotaError(turn2AssistantMsg.Content))
             {
-                Skip.If(true, $"Target provider '{targetProviderId}' returned an API execution error: {turn2AssistantMsg.Content}");
+                Skip.If(true, $"Target provider '{targetProviderId}' returned a billing/quota error: {turn2AssistantMsg.Content}");
                 return;
             }
 
@@ -258,6 +255,126 @@ public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProvide
             {
                 try { await targetProvider.AbortAsync(conversationId); } catch { }
             }
+
+            if (Directory.Exists(tempFolder))
+            {
+                try { Directory.Delete(tempFolder, true); } catch { }
+            }
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData("antigravity")]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    [InlineData("opencode")]
+    [InlineData("copilot")]
+    public async Task LiveProvider_DetachedExecution_AppSurvivesTurnCompletion(string providerId)
+    {
+        var provider = await CheckProviderAvailabilityOrSkipAsync(providerId);
+        var client = await SetupAndAuthenticateClientAsync();
+
+        var shortId = Guid.NewGuid().ToString("N")[..10];
+        var probeName = $"DetachedProbe_{shortId}";
+        var tempFolder = Path.Combine(Path.GetTempPath(), $"AgentHubLiveDetached_{providerId}_{shortId}");
+        _ = Directory.CreateDirectory(tempFolder);
+
+        var port = GetFreeLoopbackPort();
+        var conversationId = Guid.Empty;
+
+        try
+        {
+            await CreateAndBuildProbeWebAppAsync(tempFolder, probeName, shortId, port);
+
+            var wsPayload = new CreateWorkspaceRequest(
+                Name: $"Live Detached WS {providerId}",
+                Path: tempFolder,
+                Origin: WorkspaceOrigin.Server,
+                DefaultProviderId: providerId,
+                DefaultModelId: "default"
+            );
+            var wsRes = await client.PostAsJsonAsync("/api/v1/workspaces", wsPayload, JsonOpts);
+            Assert.Equal(HttpStatusCode.Created, wsRes.StatusCode);
+            var workspace = await wsRes.Content.ReadFromJsonAsync<WorkspaceDto>(JsonOpts);
+            Assert.NotNull(workspace);
+
+            var convPayload = new CreateConversationRequest(
+                WorkspaceId: workspace.Id,
+                Title: $"Live Detached Test {providerId}",
+                ProviderId: providerId,
+                ModelId: "default"
+            );
+            var convRes = await client.PostAsJsonAsync("/api/v1/conversations", convPayload, JsonOpts);
+            Assert.Equal(HttpStatusCode.Created, convRes.StatusCode);
+            var conversation = await convRes.Content.ReadFromJsonAsync<ConversationDto>(JsonOpts);
+            Assert.NotNull(conversation);
+            conversationId = conversation.Id;
+
+            var prompt = $"Run this web app in the background via dotnet run --no-build so it stays listening on http://127.0.0.1:{port} after you finish.";
+            var promptRes = await client.PostAsJsonAsync($"/api/v1/conversations/{conversation.Id}/prompt", new { prompt });
+            Assert.True(promptRes.StatusCode is HttpStatusCode.Accepted or HttpStatusCode.OK);
+
+            var state = await WaitForMessagesWithWatchdogAsync(
+                client,
+                provider,
+                conversation.Id,
+                minimumMessageCount: 2,
+                timeout: TimeSpan.FromSeconds(90),
+                waitForCompletion: true);
+
+            if (state == null || state.Messages.Count < 2 || state.IsRunning)
+            {
+                Skip.If(true, $"Provider '{providerId}' did not complete the detached launch prompt within 90s.");
+                return;
+            }
+
+            var assistantMsg = state.Messages.LastOrDefault(m => m.Role == MessageRole.Assistant);
+            Assert.NotNull(assistantMsg);
+
+            if (IsProviderBillingOrQuotaError(assistantMsg.Content))
+            {
+                Skip.If(true, $"Provider '{providerId}' returned a billing/quota error: {assistantMsg.Content}");
+                return;
+            }
+
+            // Wait briefly after CLI process exit so any Job Object or daemon-cleanup termination would take effect
+            await Task.Delay(2500);
+
+            using var probeClient = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            HttpResponseMessage? probeResponse = null;
+            string? probeBody = null;
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    probeResponse = await probeClient.GetAsync($"http://127.0.0.1:{port}/");
+                    probeBody = await probeResponse.Content.ReadAsStringAsync();
+                    if (probeResponse.IsSuccessStatusCode)
+                    {
+                        break;
+                    }
+                }
+                catch
+                {
+                    // Kestrel may still be finishing cold startup immediately after detached spawn
+                }
+                await Task.Delay(500);
+            }
+
+            Assert.True(
+                probeResponse != null,
+                $"Detached probe app on port {port} was not reachable after '{providerId}' turn exited. Assistant response: {assistantMsg.Content}");
+            Assert.Equal(HttpStatusCode.OK, probeResponse!.StatusCode);
+            Assert.Contains($"detached-ok-{shortId}", probeBody);
+        }
+        finally
+        {
+            if (conversationId != Guid.Empty)
+            {
+                try { await provider.AbortAsync(conversationId); } catch { }
+            }
+
+            CleanupDetachedProbeProcesses(probeName, tempFolder);
 
             if (Directory.Exists(tempFolder))
             {
@@ -280,12 +397,23 @@ public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProvide
         return provider;
     }
 
+    private static bool IsProviderBillingOrQuotaError(string content)
+    {
+        return content.Contains("402 ", StringComparison.OrdinalIgnoreCase) ||
+               content.Contains("usage credits", StringComparison.OrdinalIgnoreCase) ||
+               content.Contains("ollama.com/plans", StringComparison.OrdinalIgnoreCase) ||
+               content.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
+               content.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
+               content.Contains("not authenticated", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task<ConversationDetailDto?> WaitForMessagesWithWatchdogAsync(
         HttpClient client,
         IProvider provider,
         Guid conversationId,
         int minimumMessageCount,
-        TimeSpan timeout)
+        TimeSpan timeout,
+        bool waitForCompletion = false)
     {
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed < timeout)
@@ -294,7 +422,7 @@ public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProvide
             if (res.IsSuccessStatusCode)
             {
                 var dto = await res.Content.ReadFromJsonAsync<ConversationDetailDto>(JsonOpts);
-                if (dto != null && dto.Messages.Count >= minimumMessageCount)
+                if (dto != null && dto.Messages.Count >= minimumMessageCount && (!waitForCompletion || !dto.IsRunning))
                 {
                     return dto;
                 }
@@ -314,6 +442,122 @@ public sealed class LiveProviderChatIntegrationTests : IClassFixture<LiveProvide
         // Final attempt
         var finalRes = await client.GetAsync($"/api/v1/conversations/{conversationId}");
         return finalRes.IsSuccessStatusCode ? await finalRes.Content.ReadFromJsonAsync<ConversationDetailDto>(JsonOpts) : null;
+    }
+
+    private static int GetFreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static async Task CreateAndBuildProbeWebAppAsync(string workspacePath, string probeName, string shortId, int port)
+    {
+        var propsDir = Path.Combine(workspacePath, "Properties");
+        _ = Directory.CreateDirectory(propsDir);
+
+        var csproj = $"""
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                <AssemblyName>{probeName}</AssemblyName>
+              </PropertyGroup>
+            </Project>
+            """;
+
+        var programCs = $$"""
+            var builder = WebApplication.CreateBuilder(args);
+            var app = builder.Build();
+            app.MapGet("/", () => Results.Text("detached-ok-{{shortId}}"));
+            app.Run();
+            """;
+
+        var launchSettings = $$"""
+            {
+              "profiles": {
+                "http": {
+                  "commandName": "Project",
+                  "launchBrowser": false,
+                  "applicationUrl": "http://127.0.0.1:{{port}}",
+                  "environmentVariables": {
+                    "ASPNETCORE_ENVIRONMENT": "Development"
+                  }
+                }
+              }
+            }
+            """;
+
+        await File.WriteAllTextAsync(Path.Combine(workspacePath, $"{probeName}.csproj"), csproj);
+        await File.WriteAllTextAsync(Path.Combine(workspacePath, "Program.cs"), programCs);
+        await File.WriteAllTextAsync(Path.Combine(propsDir, "launchSettings.json"), launchSettings);
+
+        using var build = Process.Start(new ProcessStartInfo
+        {
+            FileName = "dotnet",
+            Arguments = "build --nologo",
+            WorkingDirectory = workspacePath,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        });
+        if (build != null)
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            await build.WaitForExitAsync(cts.Token);
+            if (build.ExitCode != 0)
+            {
+                var err = await build.StandardError.ReadToEndAsync();
+                throw new InvalidOperationException($"Failed to build detached probe app: {err}");
+            }
+        }
+    }
+
+    private static void CleanupDetachedProbeProcesses(string probeName, string workspacePath)
+    {
+        foreach (var proc in Process.GetProcessesByName(probeName))
+        {
+            try
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            catch { }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var folderName = Path.GetFileName(workspacePath).Replace("'", "''");
+                using var ps = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "powershell",
+                    Arguments = $"-NoProfile -Command \"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{folderName}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                ps?.WaitForExit(5000);
+            }
+            else
+            {
+                var folderName = Path.GetFileName(workspacePath);
+                using var pkill = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "pkill",
+                    Arguments = $"-f \"{folderName}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                pkill?.WaitForExit(5000);
+            }
+        }
+        catch { }
     }
 
     private async Task<HttpClient> SetupAndAuthenticateClientAsync()

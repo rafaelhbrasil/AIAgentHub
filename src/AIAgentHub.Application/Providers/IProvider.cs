@@ -20,7 +20,8 @@ public sealed record ProviderExecutionContext(
     CancellationToken CancellationToken,
     Func<string, Task>? OnSessionCreated = null,
     string? Effort = null,
-    Func<string, int, Task>? OnHeartbeat = null);
+    Func<string, int, Task>? OnHeartbeat = null,
+    IReadOnlyDictionary<string, string>? EnvironmentVariables = null);
 
 public interface IProvider
 {

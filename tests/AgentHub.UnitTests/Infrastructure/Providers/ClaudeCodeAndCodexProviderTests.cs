@@ -80,7 +80,7 @@ public sealed class ClaudeCodeAndCodexProviderTests
 
         Assert.Contains("-p \"Fix bug in parser\"", args);
         Assert.Contains("--output-format text", args);
-        Assert.Contains("--permission-mode acceptEdits", args);
+        Assert.Contains("--permission-mode bypassPermissions", args);
         Assert.Contains("--model \"claude-3-7-sonnet\"", args);
         Assert.Contains("--effort \"high\"", args);
         Assert.Contains($"--resume \"{sessionId}\"", args);
@@ -658,6 +658,213 @@ public sealed class ClaudeCodeAndCodexProviderTests
         Assert.True(parsedModels[0].IsDisplayed);
         Assert.Equal(200000, parsedModels[0].ContextWindow);
         Assert.False(parsedModels[1].IsDisplayed);
+    }
+
+    [Theory]
+    [InlineData("antigravity")]
+    [InlineData("claude-code")]
+    public void AntigravityAndClaudeCodeProviders_BuildArguments_WithTriggerWord_InjectsDetachedExecutionInstruction(string providerId)
+    {
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run", "start"]
+        });
+        CliProviderBase provider = providerId == "antigravity"
+            ? new AntigravityProvider(options, _promptLogger, _executor)
+            : new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var context = CreateContext(null, "Please run the calculator service");
+
+        var args = provider.BuildArguments(context);
+
+        Assert.Contains(CliProviderBase.DetachedExecutionInstruction, args);
+        Assert.Contains("Win32_Process", args);
+        Assert.Contains("Please run the calculator service", args);
+    }
+
+    [Theory]
+    [InlineData("antigravity")]
+    [InlineData("claude-code")]
+    public void AntigravityAndClaudeCodeProviders_BuildArguments_WithoutTriggerWord_DoesNotInjectInstruction(string providerId)
+    {
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run", "start"]
+        });
+        CliProviderBase provider = providerId == "antigravity"
+            ? new AntigravityProvider(options, _promptLogger, _executor)
+            : new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var context = CreateContext(null, "Explain the architecture of this solution");
+
+        var args = provider.BuildArguments(context);
+
+        Assert.DoesNotContain(CliProviderBase.DetachedExecutionInstruction, args);
+        Assert.Contains("-p \"Explain the architecture of this solution\"", args);
+    }
+
+    [Theory]
+    [InlineData("antigravity")]
+    [InlineData("claude-code")]
+    public void AntigravityAndClaudeCodeProviders_BuildArguments_DoesNotDuplicateIfAlreadyPresent(string providerId)
+    {
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run", "start"]
+        });
+        CliProviderBase provider = providerId == "antigravity"
+            ? new AntigravityProvider(options, _promptLogger, _executor)
+            : new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var context = CreateContext(null, $"{CliProviderBase.DetachedExecutionInstruction} run the app");
+
+        var args = provider.BuildArguments(context);
+
+        var firstIndex = args.IndexOf(CliProviderBase.DetachedExecutionInstruction, StringComparison.Ordinal);
+        var lastIndex = args.LastIndexOf(CliProviderBase.DetachedExecutionInstruction, StringComparison.Ordinal);
+        Assert.NotEqual(-1, firstIndex);
+        Assert.Equal(firstIndex, lastIndex);
+    }
+
+    [Fact]
+    public void AntigravityProvider_BuildArguments_UsesProviderSpecificTriggerWordOverride()
+    {
+        var globalOpts = Options.Create(new CliExecutionOptions { DetachedExecutionTriggerWords = ["run"] });
+        var providerOpts = Options.Create(new ProvidersOptions
+        {
+            ["antigravity"] = new ProviderSettingsOptions { DetachedExecutionTriggerWords = ["boot"] }
+        });
+        var provider = new AntigravityProvider(globalOpts, _promptLogger, _executor, providerOpts);
+        var context = CreateContext(null, "Please boot the backend API");
+
+        var args = provider.BuildArguments(context);
+
+        Assert.Contains(CliProviderBase.DetachedExecutionInstruction, args);
+    }
+
+    [Fact]
+    public void ClaudeCodeProvider_BuildArguments_WithTriggerWord_UsesAppendSystemPromptAndPreservesUserPrompt()
+    {
+        // Arrange
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run", "start"]
+        });
+        var provider = new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var context = CreateContext(null, "Please run the calculator service");
+
+        // Act
+        var args = provider.BuildArguments(context);
+
+        // Assert
+        Assert.Contains($"--append-system-prompt \"{CliProviderBase.DetachedExecutionInstruction}\"", args);
+        Assert.Contains("-p \"Please run the calculator service\"", args);
+    }
+
+    [Fact]
+    public void ClaudeCodeProvider_BuildArguments_WithoutTriggerWord_OmitsAppendSystemPrompt()
+    {
+        // Arrange
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run", "start"]
+        });
+        var provider = new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var context = CreateContext(null, "Explain the architecture of this solution");
+
+        // Act
+        var args = provider.BuildArguments(context);
+
+        // Assert
+        Assert.DoesNotContain("--append-system-prompt", args);
+        Assert.Contains("-p \"Explain the architecture of this solution\"", args);
+    }
+
+    [Fact]
+    public void ClaudeCodeProvider_BuildArguments_UsesProviderSpecificTriggerWordOverride()
+    {
+        // Arrange
+        var globalOpts = Options.Create(new CliExecutionOptions { DetachedExecutionTriggerWords = ["run"] });
+        var providerOpts = Options.Create(new ProvidersOptions
+        {
+            ["claude"] = new ProviderSettingsOptions { DetachedExecutionTriggerWords = ["boot"] }
+        });
+        var provider = new ClaudeCodeProvider(globalOpts, _promptLogger, _executor, providerOpts);
+        var context = CreateContext(null, "Please boot the backend API");
+
+        // Act
+        var args = provider.BuildArguments(context);
+
+        // Assert
+        Assert.Contains($"--append-system-prompt \"{CliProviderBase.DetachedExecutionInstruction}\"", args);
+        Assert.Contains("-p \"Please boot the backend API\"", args);
+    }
+
+    [Fact]
+    public void ClaudeCodeProvider_BuildExecutionContext_WithTriggerWord_AddsDisableBackgroundTasksEnvVar()
+    {
+        // Arrange
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run", "start"]
+        });
+        var provider = new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var context = CreateContext(null, "Please run the calculator service");
+
+        // Act
+        var enriched = provider.BuildExecutionContext(context);
+
+        // Assert
+        Assert.NotNull(enriched.EnvironmentVariables);
+        Assert.Equal("1", enriched.EnvironmentVariables!["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]);
+    }
+
+    [Fact]
+    public void ClaudeCodeProvider_BuildExecutionContext_WithoutTriggerWord_DoesNotInjectDisableBackgroundTasksEnvVar()
+    {
+        // Arrange
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run", "start"]
+        });
+        var provider = new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var context = CreateContext(null, "Explain the architecture of this solution");
+
+        // Act
+        var enriched = provider.BuildExecutionContext(context);
+
+        // Assert
+        Assert.Null(enriched.EnvironmentVariables);
+    }
+
+    [Fact]
+    public void ClaudeCodeProvider_BuildExecutionContext_MergesWithExistingContextEnvironmentVariables()
+    {
+        // Arrange
+        var options = Options.Create(new CliExecutionOptions
+        {
+            Headless = true,
+            DetachedExecutionTriggerWords = ["run"]
+        });
+        var provider = new ClaudeCodeProvider(options, _promptLogger, _executor);
+        var existingEnv = new Dictionary<string, string>
+        {
+            ["CUSTOM_FLAG"] = "true",
+            ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "0"
+        };
+        var context = CreateContext(null, "Run the service") with { EnvironmentVariables = existingEnv };
+
+        // Act
+        var enriched = provider.BuildExecutionContext(context);
+
+        // Assert
+        Assert.NotNull(enriched.EnvironmentVariables);
+        Assert.Equal("true", enriched.EnvironmentVariables!["CUSTOM_FLAG"]);
+        Assert.Equal("0", enriched.EnvironmentVariables["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]);
     }
 }
 

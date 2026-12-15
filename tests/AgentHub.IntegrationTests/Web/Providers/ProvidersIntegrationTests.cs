@@ -57,9 +57,11 @@ public sealed class ProvidersIntegrationTests : IClassFixture<CustomWebApplicati
     {
         var client = await SetupAndAuthenticateClientAsync();
 
-        var res = await client.GetAsync("/api/v1/providers/refresh-stream", HttpCompletionOption.ResponseHeadersRead);
+        using var res = await client.GetAsync("/api/v1/providers/refresh-stream", HttpCompletionOption.ResponseHeadersRead);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("text/event-stream", res.Content.Headers.ContentType?.MediaType);
+        // Drain the stream so background SQLite writes finish before subsequent tests execute
+        _ = await res.Content.ReadAsStringAsync();
     }
 
     [Fact]

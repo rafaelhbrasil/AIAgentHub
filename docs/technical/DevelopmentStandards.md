@@ -448,15 +448,26 @@ npm run release <profile> [version] [options]
 npm run release win64 0.1.0
 npm run release portable 0.1.0
 npm run release win64 0.1.0 -- --create-tag
+npm run release win64 0.1.0 -- --live
 ```
 
 The script:
-1. Resolves the publish profile from `src/AIAgentHub.Web/Properties/PublishProfiles/<profile>.pubxml` and dynamically reads the target destination path from its `<PublishUrl>` tag.
+1. Resolves the publish profile from `src/AIAgentHub.Web/Properties/PublishProfiles/<profile>.pubxml` and dynamically reads the target destination path from its `<PublishUrl>` tag (normalizing Windows/POSIX separators).
 2. Validates semantic version format (or auto-detects version from Git tag or `package.json` if omitted).
 3. Synchronizes version across `package.json`, `frontend/package.json`, `Directory.Build.props`, and `Changelog.md`.
-4. Runs full test suites (`dotnet test` and `npm test`).
+4. Runs deterministic test suites (`npm test -w aiagenthub-frontend`, `AgentHub.UnitTests`, and `AgentHub.IntegrationTests` filtered to `Category!=LiveProvider` in `Release` configuration unless `--skip-tests` is passed; pass `--live` to include `Category=LiveProvider` tests).
 5. Publishes release binaries via `dotnet publish -c Release /p:PublishProfile=<profile>`.
-6. Creates a versioned distribution archive (`archive/AIAgentHub-v<version>_<profile>.zip`) with an accompanying SHA-256 integrity checksum (`archive/SHA256.txt`).
+6. Creates a deterministic versioned distribution archive (`archive/AIAgentHub-v<version>_<profile>.zip`) stamped from Git tag/`HEAD` commit time -> `Changelog.md` release datetime -> `2026-01-01T00:00:00Z` fallback, with an accompanying SHA-256 checksum (`archive/SHA256.txt`).
+
+### Release Commit & Tagging Protocol
+To ensure bit-for-bit identical archives across both `git clone` (uses `git log -1 --format=%cI <tagOrHead>`) and GitHub source downloads without `.git` (uses `docs/product/Changelog.md`):
+1. Synchronize `<version>` across `Directory.Build.props`, `package.json`, and `src/AIAgentHub.Web/frontend/package.json`.
+2. Choose one UTC timestamp `T` (`yyyy-MM-ddTHH:mm:ssZ`) and stamp `# [<version>] - <T>` in `docs/product/Changelog.md`.
+3. Commit or squash-merge onto `main` with both `GIT_COMMITTER_DATE` and `GIT_AUTHOR_DATE` set to `T` (clearing both env vars immediately after committing; note `--date` alone only sets author date, not `%cI`).
+4. Verify `git log -1 --format=%cI HEAD` equals `T`, then create `git tag -a v<version> -m "Release v<version>"` on `main` and run `npm run release win64 <version>` / `npm run release portable <version>`. `scripts/release.mjs` also enforces tag-to-`Changelog.md` timestamp parity and verifies the generated ZIP SHA-256 against `archive/SHA256.txt` (automated end-to-end via `/release`).
+
+## Deploy Command
+Local deployments (`npm run deploy` / `npm run deploy:run` via `scripts/deploy.mjs`) execute the fast deterministic test gate (`npm test -w aiagenthub-frontend`, `AgentHub.UnitTests`, and `AgentHub.IntegrationTests` with `--filter Category!=LiveProvider`) before cleaning the publish folder and running `dotnet publish` (passing `--skip-tests` bypasses the test gate when explicitly needed).
 
 ---
 
