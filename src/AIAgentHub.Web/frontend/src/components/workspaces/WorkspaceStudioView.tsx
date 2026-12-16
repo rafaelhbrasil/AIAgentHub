@@ -84,6 +84,7 @@ export const WorkspaceStudioView: React.FC<WorkspaceStudioViewProps> = ({
   });
 
   const [studioMode, setStudioMode] = useState<'chat' | 'git'>('chat');
+  const isGitMode = studioMode === 'git' || mobileTab === 'git';
   const workspaceFiles = useMemo(() => extractFilePaths(treeData), [treeData]);
   const isSwitching = activeConversation?.status === ConversationStatus.SwitchingProvider || activeConversation?.status === 1;
 
@@ -125,8 +126,8 @@ export const WorkspaceStudioView: React.FC<WorkspaceStudioViewProps> = ({
       <div className="studio-mobile-nav">
         <button
           type="button"
-          className={`btn compact-btn ${mobileTab === 'chat' && studioMode === 'chat' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ flex: 1, justifyContent: 'center' }}
+          className={`btn compact-btn ${mobileTab === 'chat' ? 'btn-primary' : 'btn-secondary'}`}
+          style={{ flex: '1 1 auto', justifyContent: 'center', whiteSpace: 'nowrap' }}
           onClick={() => {
             setMobileTab('chat');
             setStudioMode('chat');
@@ -137,21 +138,21 @@ export const WorkspaceStudioView: React.FC<WorkspaceStudioViewProps> = ({
         <button
           type="button"
           className={`btn compact-btn ${mobileTab === 'sidebar' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ flex: 1, justifyContent: 'center' }}
+          style={{ flex: '1 1 auto', justifyContent: 'center', whiteSpace: 'nowrap' }}
           onClick={() => setMobileTab('sidebar')}
         >
-          📁 Files ({conversations.length})
+          📁 Files ({workspaceFiles.length}) / Chats ({conversations.length})
         </button>
         <button
           type="button"
-          className={`btn compact-btn ${mobileTab === 'git' || studioMode === 'git' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ flex: 1, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          className={`btn compact-btn ${mobileTab === 'git' ? 'btn-primary' : 'btn-secondary'}`}
+          style={{ flex: '1 1 auto', justifyContent: 'center', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           onClick={() => {
             setMobileTab('git');
             setStudioMode('git');
           }}
         >
-          <GitBranchIcon size={13} /> Git {gitStatus?.currentBranch ? `(${gitStatus.currentBranch})` : ''}
+          <GitBranchIcon size={13} /> Git
         </button>
       </div>
 
@@ -179,7 +180,7 @@ export const WorkspaceStudioView: React.FC<WorkspaceStudioViewProps> = ({
         />
 
         {/* Right Panel: Conversation Studio OR Git Workbench */}
-        {studioMode === 'git' || mobileTab === 'git' ? (
+        {isGitMode && (
           <div
             className={`git-workbench-container glass ${mobileTab !== 'git' && mobileTab !== 'chat' ? 'mobile-hidden' : ''}`}
             id="gitWorkbenchPanel"
@@ -190,48 +191,47 @@ export const WorkspaceStudioView: React.FC<WorkspaceStudioViewProps> = ({
               onFileSelect={handleOpenEditor}
             />
           </div>
-        ) : (
-          <div
-            className={`chat-container glass ${mobileTab !== 'chat' ? 'mobile-hidden' : ''}`}
-            id="chatPanel"
-          >
-            {!activeConversation ? (
-              <StudioEmptyState onCreateConversation={handleCreateConversation} />
-            ) : (
-              <>
-                <ChatMessageList
-                  messages={activeConversation.messages || []}
-                  providerId={activeConversation.providerId}
-                  streamingContent={streamingContent}
-                  isStreaming={isStreaming}
-                  heartbeatMessages={heartbeatMessages}
-                  status={activeConversation.status}
+        )}
+        <div
+          className={`chat-container glass ${isGitMode ? 'panel-hidden' : ''} ${mobileTab !== 'chat' ? 'mobile-hidden' : ''}`}
+          id="chatPanel"
+        >
+          {!activeConversation ? (
+            <StudioEmptyState onCreateConversation={handleCreateConversation} />
+          ) : (
+            <>
+              <ChatMessageList
+                messages={activeConversation.messages || []}
+                providerId={activeConversation.providerId}
+                streamingContent={streamingContent}
+                isStreaming={isStreaming}
+                heartbeatMessages={heartbeatMessages}
+                status={activeConversation.status}
+              />
+
+              <div className="chat-bottom-dock">
+                <ChangesOverviewBar
+                  fileChanges={fileChanges}
+                  isOpen={isChangesOverviewOpen}
+                  onToggleOpen={() => setIsChangesOverviewOpen((prev) => !prev)}
+                  onSelectFile={(fileChangeId) => handleOpenDiffs(fileChangeId)}
+                  onOpenFullDiff={() => handleOpenDiffs()}
+                  onAcceptAll={handleAcceptAllChanges}
+                  onRejectAll={handleRejectAllChanges}
                 />
 
-                <div className="chat-bottom-dock">
-                  <ChangesOverviewBar
-                    fileChanges={fileChanges}
-                    isOpen={isChangesOverviewOpen}
-                    onToggleOpen={() => setIsChangesOverviewOpen((prev) => !prev)}
-                    onSelectFile={(fileChangeId) => handleOpenDiffs(fileChangeId)}
-                    onOpenFullDiff={() => handleOpenDiffs()}
-                    onAcceptAll={handleAcceptAllChanges}
-                    onRejectAll={handleRejectAllChanges}
-                  />
-
-                  <ChatInputBar
-                    onSend={handleSendPrompt}
-                    workspaceId={workspace.id}
-                    disabled={isSwitching}
-                    isStreaming={isStreaming}
-                    onAbort={handleAbort}
-                    workspaceFiles={workspaceFiles}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        )}
+                <ChatInputBar
+                  onSend={handleSendPrompt}
+                  workspaceId={workspace.id}
+                  disabled={isSwitching}
+                  isStreaming={isStreaming}
+                  onAbort={handleAbort}
+                  workspaceFiles={workspaceFiles}
+                />
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -65,6 +65,10 @@ body {
   line-height: 1.5;
 }
 
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 /* App Header */
 .app-header {
   height: 56px;
@@ -1012,6 +1016,10 @@ select option:not(:disabled),
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+
+.chat-container.panel-hidden {
+  display: none !important;
 }
 
 .chat-bottom-dock {
@@ -2360,11 +2368,36 @@ select option:not(:disabled),
     overflow: hidden !important;
   }
 
+  .sidebar-panel .sidebar-header {
+    flex-shrink: 0;
+  }
+
+  .sidebar-panel .file-tree-wrapper {
+    flex: 7 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .sidebar-panel .file-tree-wrapper .tree-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow-y: auto;
+  }
+
+  .sidebar-panel .conversations-list {
+    flex: 3 1 0;
+    min-height: 0;
+    max-height: none !important;
+    overflow-y: auto;
+  }
+
   .sidebar-panel.mobile-hidden {
     display: none !important;
   }
 
-  .chat-container.mobile-hidden {
+  .chat-container.mobile-hidden,
+  .chat-container.panel-hidden {
     display: none !important;
   }
 
@@ -2487,6 +2520,11 @@ select option:not(:disabled),
   .workspace-item-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .workspace-item-info {
+    flex: 0 0 auto;
+    width: 100%;
   }
 
   .workspace-item-actions {
