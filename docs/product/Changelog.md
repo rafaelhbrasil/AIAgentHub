@@ -53,6 +53,19 @@ Security-related improvements.
 
 ---
 
+# [0.3.4] - 2026-12-16T16:14:27Z
+
+Patch release improving mobile workspace layout, split-diff navigation, chat draft preservation, and UI typography consistency.
+
+## Fixed
+
+- **Mobile Workspace Layout & Tab Controls**: Improved mobile layout split, workspace card height, and mobile tab highlight/label rendering in `WorkspaceStudioView` and `ConversationList`.
+- **Chat Draft Preservation**: Preserved unsent chat drafts when switching tabs or views in `WorkspaceStudioView`.
+- **Smooth Split-Diff Navigation**: Added smooth scrolling and navigation behavior in `DiffViewerModal`.
+- **UI Typography Inheritance**: Ensured buttons and form controls inherit `font-family` consistently across stylesheets.
+
+---
+
 # [0.3.3] - 2026-12-09T01:54:00Z
 
 Patch release stabilizing detached background execution across CLI providers, Windows shim handling, and reproducible release packaging.
@@ -82,7 +95,7 @@ Patch release fixing a database-reset bug that prevented the application from re
 
 ## Fixed
 
-- **Danger Zone Reset Startup Crash**: The full system reset (Settings → Account → Danger Zone) and the logged-out account recovery wipe recreated the database with `EnsureCreated`, which bypasses the EF migration history. The next application startup replayed all migrations against the existing schema and crashed with `table "FileSnapshots" already exists`. Wiped databases are now rebuilt through the migration pipeline, so a reset application restarts cleanly into first-run setup.
+- **Danger Zone Reset Startup Crash**: The full system reset (Settings â†’ Account â†’ Danger Zone) and the logged-out account recovery wipe recreated the database with `EnsureCreated`, which bypasses the EF migration history. The next application startup replayed all migrations against the existing schema and crashed with `table "FileSnapshots" already exists`. Wiped databases are now rebuilt through the migration pipeline, so a reset application restarts cleanly into first-run setup.
 
 ---
 
@@ -96,7 +109,7 @@ Patch release fixing a database-reset bug that prevented the application from re
 - **Embedded Lightweight Code Editor**: In-browser code editor featuring syntax highlighting for popular languages, search & replace (`Ctrl+F`), quick file jump (`Ctrl+P`), read-only toggle, and inline diff comparison against saved disk state.
 - **Expanded File Previews**: Added server-side content renderers for Documents & Web (PDF, HTML), Structured Data (CSV, TSV rendered as interactive tables), and Logs & Config (LOG, INI, TOML, ENV).
 - **Single-User Account Management**: Settings panel to update login username and password with automatic session cookie refreshment. Username updates are authorized solely by the active authenticated session (field pre-filled with the current username, no password required); password changes strictly require current password verification.
-- **Settings Danger Zone — Full System Reset**: New Danger Zone section in Settings (Account tab) that wipes the entire database and returns the system to first-run setup. Authorized by the current administrator password only, gated by an explicit confirmation dialog listing everything lost (all application data) versus preserved on disk (workspace files, git repositories, provider installations and configuration — external CLIs are not uninstalled).
+- **Settings Danger Zone â€” Full System Reset**: New Danger Zone section in Settings (Account tab) that wipes the entire database and returns the system to first-run setup. Authorized by the current administrator password only, gated by an explicit confirmation dialog listing everything lost (all application data) versus preserved on disk (workspace files, git repositories, provider installations and configuration â€” external CLIs are not uninstalled).
 - **Mobile Responsive Design**: Fully responsive layout optimizations across all new developer tools (mobile tabs, responsive modals, touch-friendly tree controls, and collapsible panels).
 
 ## Fixed
@@ -136,8 +149,8 @@ Maintenance patch release fixing usability, UI contrast, diff viewer, concurrenc
 - **User Cancellation Notice on Abort**: Explicitly records and broadcasts `*(AI response was cancelled by the user.)*` when an ongoing execution is cancelled, saving it to persistent message history.
 - **Single-Click Visual Folder Navigation**: Replaced double-click folder navigation with single-click directory traversal in the folder explorer modal, dynamically defaulting to the user's home profile directory.
 - **Synchronized Diff Scrolling & Mobile Stacked Split**: Implemented row-by-row synchronized diff alignment in side-by-side mode with single global horizontal scrolling on desktop, and real-time dual-scroll synchronized stacked panels (top/bottom) on mobile screens.
-- **Diff Hunk & File Navigation Controls**: Added `▲ Prev` and `▼ Next` arrow controls with keyboard shortcuts (`F7`/`Shift+F7`, `Alt+↑`/`Alt+↓`) to navigate through change hunks with smooth scrolling in both side-by-side and unified modes, file tabs navigation buttons (`◀`/`▶`), and automatic jump to the first diff upon loading or switching files.
-- **Full Screen Diff View**: Added a `⛶ Full Screen` toggle button in the diff toolbar that maximizes the code diff area to 100% of the screen, collapsing modal headers, tabs, and action bars into a minimalist navigation bar with quick `✕ Close` button and `Escape` key support.
+- **Diff Hunk & File Navigation Controls**: Added `â–² Prev` and `â–¼ Next` arrow controls with keyboard shortcuts (`F7`/`Shift+F7`, `Alt+â†‘`/`Alt+â†“`) to navigate through change hunks with smooth scrolling in both side-by-side and unified modes, file tabs navigation buttons (`â—€`/`â–¶`), and automatic jump to the first diff upon loading or switching files.
+- **Full Screen Diff View**: Added a `â›¶ Full Screen` toggle button in the diff toolbar that maximizes the code diff area to 100% of the screen, collapsing modal headers, tabs, and action bars into a minimalist navigation bar with quick `âœ• Close` button and `Escape` key support.
 
 ## Fixed
 

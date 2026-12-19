@@ -141,7 +141,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
   };
 
   return (
-    <div id="conversationsList" style={{ padding: '10px', overflowY: 'auto', maxHeight: '240px' }}>
+    <div id="conversationsList" className="conversations-list" style={{ padding: '10px', overflowY: 'auto', maxHeight: '240px' }}>
       {pinned.length > 0 && (
         <div style={{ marginBottom: '8px' }}>
           <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', padding: '2px 8px 4px 8px', fontWeight: 600 }}>

@@ -683,7 +683,8 @@ describe('DiffViewerModal', () => {
       await act(async () => {
         nextChangeBtn.click();
       });
-      expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+      const splitPanes = container.querySelectorAll('.diff-mobile-split-pane, .diff-desktop-split-pane');
+      expect(splitPanes.length > 0 || (window.HTMLElement.prototype.scrollIntoView as any).mock.calls.length > 0).toBe(true);
     }
 
     // Click prev change button
@@ -752,6 +753,78 @@ describe('DiffViewerModal', () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  it('scrolls both split panes directly on Prev/Next change navigation in sideBySide mode', async () => {
+    const prevInnerWidth = window.innerWidth;
+    window.innerWidth = 1024;
+    const multiHunkDiff: FileChangeDto = {
+      id: 'diff-split-1',
+      conversationId: 'conv-1',
+      relativePath: 'src/app.ts',
+      changeType: 'Modified',
+      oldContent: 'a\nb\nc\nd\ne\nf',
+      newContent: 'a\nB\nc\nd\nE\nf',
+      isBinary: false,
+      sideBySideLines: [
+        { leftLineNumber: 1, leftText: 'a', leftKind: 0, rightLineNumber: 1, rightText: 'a', rightKind: 0 },
+        { leftLineNumber: 2, leftText: 'b', leftKind: 2, rightLineNumber: 2, rightText: 'B', rightKind: 1 },
+        { leftLineNumber: 3, leftText: 'c', leftKind: 0, rightLineNumber: 3, rightText: 'c', rightKind: 0 },
+        { leftLineNumber: 4, leftText: 'd', leftKind: 0, rightLineNumber: 4, rightText: 'd', rightKind: 0 },
+        { leftLineNumber: 5, leftText: 'e', leftKind: 2, rightLineNumber: 5, rightText: 'E', rightKind: 1 },
+        { leftLineNumber: 6, leftText: 'f', leftKind: 0, rightLineNumber: 6, rightText: 'f', rightKind: 0 },
+      ],
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <DiffViewerModal
+            workspaceId="ws-1"
+            customChanges={[multiHunkDiff]}
+            initialFileChangeId="diff-split-1"
+            onClose={vi.fn()}
+          />
+        </ToastProvider>
+      );
+    });
+
+    const panes = container.querySelectorAll('.diff-desktop-split-pane') as NodeListOf<HTMLDivElement>;
+    expect(panes.length).toBe(2);
+
+    // Mock bounding rects and clientHeight so scrollPaneToElement computes distinct scrollTop values per hunk
+    Object.defineProperty(panes[0], 'clientHeight', { value: 200, configurable: true });
+    Object.defineProperty(panes[1], 'clientHeight', { value: 200, configurable: true });
+    panes[0].getBoundingClientRect = () => ({ top: 0, left: 0, right: 400, bottom: 200, width: 400, height: 200, x: 0, y: 0, toJSON: () => {} });
+    panes[1].getBoundingClientRect = () => ({ top: 0, left: 400, right: 800, bottom: 200, width: 400, height: 200, x: 400, y: 0, toJSON: () => {} });
+
+    const leftHunk2 = container.querySelector('#diff-line-left-4') as HTMLElement;
+    const rightHunk2 = container.querySelector('#diff-line-right-4') as HTMLElement;
+    leftHunk2.getBoundingClientRect = () => ({ top: 500, left: 0, right: 400, bottom: 520, width: 400, height: 20, x: 0, y: 500, toJSON: () => {} });
+    rightHunk2.getBoundingClientRect = () => ({ top: 500, left: 400, right: 800, bottom: 520, width: 400, height: 20, x: 400, y: 500, toJSON: () => {} });
+
+    const nextBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Next')
+    ) as HTMLButtonElement;
+    expect(nextBtn).not.toBeUndefined();
+
+    await act(async () => {
+      nextBtn.click();
+    });
+
+    // Target: 0 + 500 - 200/2 + 20/2 = 410
+    expect(panes[0].scrollTop).toBe(410);
+    expect(panes[1].scrollTop).toBe(410);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    window.innerWidth = prevInnerWidth;
   });
 });
 

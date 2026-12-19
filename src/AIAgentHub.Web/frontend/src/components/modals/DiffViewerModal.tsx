@@ -96,6 +96,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
   const topPaneRef = useRef<HTMLDivElement>(null);
   const bottomPaneRef = useRef<HTMLDivElement>(null);
   const isSyncingScroll = useRef<boolean>(false);
+  const programmaticScrollUntilRef = useRef<number>(0);
 
   const changeHunks = React.useMemo(() => {
     return getChangeHunks(activeDiff, viewMode);
@@ -115,19 +116,47 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
     }
   };
 
-  const scrollToHunk = (hunkIndex: number) => {
-    if (!changeHunks.length || hunkIndex < 0 || hunkIndex >= changeHunks.length) return;
-    const targetIndex = changeHunks[hunkIndex].startIndex;
+  const scrollPaneToElement = (pane: HTMLDivElement, el: HTMLElement) => {
+    const paneRect = pane.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const targetTop = Math.max(
+      0,
+      pane.scrollTop + (elRect.top - paneRect.top) - pane.clientHeight / 2 + elRect.height / 2
+    );
+    if (typeof pane.scrollTo === 'function') {
+      pane.scrollTo({ top: targetTop, behavior: 'smooth' });
+    } else {
+      pane.scrollTop = targetTop;
+    }
+  };
 
+  const scrollToLineIndex = (targetIndex: number) => {
     if (viewMode === 'sideBySide') {
       const leftEl = document.getElementById(`diff-line-left-${targetIndex}`);
       const rightEl = document.getElementById(`diff-line-right-${targetIndex}`);
-      leftEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      rightEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (topPaneRef.current && bottomPaneRef.current && leftEl && rightEl) {
+        programmaticScrollUntilRef.current = Date.now() + 600;
+        topPaneRef.current.addEventListener(
+          'scrollend',
+          () => {
+            programmaticScrollUntilRef.current = 0;
+          },
+          { once: true }
+        );
+        scrollPaneToElement(topPaneRef.current, leftEl);
+        scrollPaneToElement(bottomPaneRef.current, rightEl);
+      } else {
+        (leftEl ?? rightEl)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     } else {
       const rowEl = document.getElementById(`diff-line-row-${targetIndex}`);
       rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
+  };
+
+  const scrollToHunk = (hunkIndex: number) => {
+    if (!changeHunks.length || hunkIndex < 0 || hunkIndex >= changeHunks.length) return;
+    scrollToLineIndex(changeHunks[hunkIndex].startIndex);
   };
 
   // Auto-scroll to first diff when opening dialog or switching files / viewModes
@@ -137,16 +166,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
     if (hunks.length > 0) {
       setActiveHunkIndex(0);
       const performScroll = () => {
-        const targetIndex = hunks[0].startIndex;
-        if (viewMode === 'sideBySide') {
-          const leftEl = document.getElementById(`diff-line-left-${targetIndex}`);
-          const rightEl = document.getElementById(`diff-line-right-${targetIndex}`);
-          leftEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          rightEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-          const rowEl = document.getElementById(`diff-line-row-${targetIndex}`);
-          rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+        scrollToLineIndex(hunks[0].startIndex);
       };
 
       const rafId = requestAnimationFrame(performScroll);
@@ -195,7 +215,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
   }, [isEditing, changeHunks, activeHunkIndex, changes, activeChangeId, isFullscreen]);
 
   const handleTopScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    if (isSyncingScroll.current) return;
+    if (isSyncingScroll.current || Date.now() < programmaticScrollUntilRef.current) return;
     if (!bottomPaneRef.current) return;
     isSyncingScroll.current = true;
     bottomPaneRef.current.scrollTop = e.currentTarget.scrollTop;
@@ -206,7 +226,7 @@ export const DiffViewerModal: React.FC<DiffViewerModalProps> = ({
   };
 
   const handleBottomScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    if (isSyncingScroll.current) return;
+    if (isSyncingScroll.current || Date.now() < programmaticScrollUntilRef.current) return;
     if (!topPaneRef.current) return;
     isSyncingScroll.current = true;
     topPaneRef.current.scrollTop = e.currentTarget.scrollTop;
